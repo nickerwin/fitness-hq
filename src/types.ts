@@ -181,6 +181,8 @@ export interface Ingredient {
   qty: number
   unit: string
   aisle: Aisle
+  /** Key into FOODS (src/data/foods.ts) for pricing and macros. */
+  food?: string
   /** Grocery note e.g. "certified GF" */
   note?: string
 }
@@ -252,6 +254,13 @@ export interface Settings extends SyncFields {
   useSubstitutes: boolean
   /** Lake House mode: swap workouts to the lake-house equipment. */
   lakeHouse?: boolean
+  /** Who the meal plan and grocery list feed, and the weekly budget. */
+  household?: {
+    partner: boolean
+    portion: number
+    partnerSnacks: boolean
+    budget: number
+  }
 }
 
 // ---------- Weekly check-in ----------
