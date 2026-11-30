@@ -153,9 +153,9 @@ export const RECIPES: Recipe[] = [
       i('Chia seeds', 1, 'tbsp', N),
     ],
     ['Stir oats and chia into yogurt (overnight is best).', 'Top with sliced strawberries.']),
-  r('shrimp-fried-rice', 'Shrimp Fried Rice', 'meal2', 950, 65, 22, 20,
+  r('chicken-fried-rice', 'Chicken Fried Rice', 'meal2', 950, 65, 22, 25,
     [
-      i('Shrimp, peeled', 8, 'oz', M),
+      i('Chicken breast', 7, 'oz', M, 'diced ½-inch'),
       i('White rice (dry)', 0.5, 'cup', G, '≈1½ cups cooked; day-old is best'),
       i('Eggs', 2, 'each', D),
       i('Frozen mixed vegetables', 1, 'cup', F),
@@ -166,10 +166,10 @@ export const RECIPES: Recipe[] = [
     ],
     [
       'Heat avocado oil in a wok or large skillet over high heat.',
-      'Cook shrimp 1–2 min per side until pink; set aside.',
+      'Season diced chicken with a pinch of salt and cook 5–6 min, stirring, until browned and 165°F; set aside.',
       'Scramble eggs in the pan, then add vegetables and cook 3 min.',
       'Add cold rice, press flat and let it crisp 2 min, then toss.',
-      'Return shrimp, add tamari and sesame oil, toss with green onions.',
+      'Return chicken, add tamari and sesame oil, toss with green onions.',
     ]),
   r('pb-banana-shake-2', 'PB Banana Protein Shake', 'snack2', 400, 32, 11, 3,
     [...shakeBase, i('Banana', 1, 'each', P), i('Peanut butter', 1, 'tbsp', N)],
@@ -366,11 +366,18 @@ export const RECIPES: Recipe[] = [
 
 export const RECIPE_BY_ID: Record<string, Recipe> = Object.fromEntries(RECIPES.map((x) => [x.id, x]))
 
+// Retired recipes that may still sit in a saved week plan. Each points at its
+// replacement so old plans and grocery lists pick up the new recipe.
+const RETIRED: Record<string, string> = {
+  'shrimp-fried-rice': 'chicken-fried-rice', // Nick doesn't eat shrimp
+}
+for (const [oldId, newId] of Object.entries(RETIRED)) RECIPE_BY_ID[oldId] = RECIPE_BY_ID[newId]
+
 /** The agreed 7-day rotation, Monday first. */
 export const BASE_WEEK: Record<Slot, string>[] = [
   { meal1: 'chicken-burrito-bowl', snack1: 'yogurt-granola-bowl', meal2: 'salmon-potatoes-asparagus', snack2: 'pb-banana-shake' },
   { meal1: 'beef-taco-bowl', snack1: 'cottage-pineapple-ricecakes', meal2: 'chicken-baked-potato', snack2: 'berry-almond-shake' },
-  { meal1: 'mediterranean-chicken-bowl', snack1: 'yogurt-oats-chia', meal2: 'shrimp-fried-rice', snack2: 'pb-banana-shake-2' },
+  { meal1: 'mediterranean-chicken-bowl', snack1: 'yogurt-oats-chia', meal2: 'chicken-fried-rice', snack2: 'pb-banana-shake-2' },
   { meal1: 'turkey-burger-fries', snack1: 'cottage-blueberry-walnut', meal2: 'sirloin-potato-broccoli', snack2: 'banana-ricecake-shake' },
   { meal1: 'chicken-fajita-bowl', snack1: 'yogurt-berries-almonds', meal2: 'salmon-quinoa-veg', snack2: 'shake-banana-cottage' },
   { meal1: 'gf-protein-pancakes', snack1: 'cottage-pineapple-almonds', meal2: 'chicken-thighs-potatoes-corn', snack2: 'yogurt-banana-pb' },
