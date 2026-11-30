@@ -218,6 +218,7 @@ function EntryRow({ e }: { e: FoodEntry }) {
 }
 
 const QUICK: { name: string; m: Macros }[] = [
+  { name: 'Starbucks Bacon & Gruyère Egg Bites (2)', m: { kcal: 300, protein: 19, carbs: 9, fat: 20 } },
   { name: 'Protein shake (1 scoop, water)', m: { kcal: 120, protein: 25, carbs: 3, fat: 1.5 } },
   { name: 'Beer, 12 oz', m: { kcal: 150, protein: 1.6, carbs: 13, fat: 0 } },
   { name: 'Light beer, 12 oz', m: { kcal: 100, protein: 1, carbs: 5, fat: 0 } },
