@@ -1,367 +1,258 @@
-import type { Aisle, Ingredient, Recipe, Slot } from '../types'
+import type { Ingredient, Recipe, Slot } from '../types'
+import { FOOD, type FoodKey } from './foods'
 
-// Calories and protein come from the agreed 7-day plan. Fat is estimated per
-// recipe and carbs are derived so that 4P + 4C + 9F = kcal. All estimates.
+// The plan is built around one grocery run for two people:
+// - Each weeknight dinner is cooked as a batch: dinner tonight for Nick and his
+//   fiancée, plus both lunches tomorrow (tag 'leftovers').
+// - Every recipe draws from the same short list of foods (see foods.ts), so
+//   packages get used up instead of half-used.
+// Quantities are Nick's portion. Macros are calculated from foods.ts.
 
-const i = (item: string, qty: number, unit: string, aisle: Aisle, note?: string): Ingredient => ({
-  item,
-  qty,
-  unit,
-  aisle,
-  note,
-})
+const i = (food: FoodKey, qty: number, note?: string): Ingredient => {
+  const f = FOOD[food]
+  return { food, item: f.name, qty, unit: f.unit, aisle: f.aisle, note }
+}
 
 function r(
   id: string,
   name: string,
   slot: Slot,
-  kcal: number,
-  protein: number,
-  fat: number,
   minutes: number,
   ingredients: Ingredient[],
   steps: string[],
   tags: string[] = [],
 ): Recipe {
-  const carbs = Math.round((kcal - protein * 4 - fat * 9) / 4)
+  const m = [0, 0, 0, 0]
+  for (const ing of ingredients) {
+    const per = FOOD[ing.food!].per
+    for (let k = 0; k < 4; k++) m[k] += per[k] * ing.qty
+  }
+  const [kcal, protein, carbs, fat] = m.map(Math.round)
   return { id, name, slot, kcal, protein, carbs, fat, minutes, ingredients, steps, tags }
 }
 
-const P = 'Produce'
-const M = 'Meat & Seafood'
-const D = 'Dairy & Eggs'
-const G = 'Pantry & Grains'
-const S = 'Supplements'
-const C = 'Condiments & Oils'
-const N = 'Nuts & Snacks'
-const F = 'Frozen'
-
-const shakeBase = [i('Whey protein powder', 1, 'scoop', S, 'GF-certified'), i('Milk, 2%', 1, 'cup', D)]
+const BATCH = 'Cook the batch: dinner tonight for both of you, plus both lunches tomorrow.'
+const PACK = 'Pack two lunch containers (one Nick-size, one smaller) before serving dinner.'
 
 export const RECIPES: Recipe[] = [
-  // ---------------- Monday ----------------
-  r('chicken-burrito-bowl', 'Chicken Burrito Bowl', 'meal1', 850, 65, 20, 25,
+  // ================= Batch dinners (tonight + tomorrow's lunch) =================
+  r('turkey-meatballs-gf-pasta', 'Turkey Meatballs & GF Pasta', 'meal2', 35,
     [
-      i('Chicken breast', 7, 'oz', M),
-      i('White rice (dry)', 0.33, 'cup', G, '≈1 cup cooked'),
-      i('Black beans, canned', 0.5, 'cup', G),
-      i('Avocado', 0.25, 'each', P),
-      i('Salsa', 0.25, 'cup', C, 'check label for GF'),
-      i('Romaine lettuce', 1, 'cup', P),
-      i('Bell pepper', 0.5, 'each', P),
-      i('Taco seasoning', 1, 'tsp', C, 'GF'),
+      i('turkey', 9),
+      i('pasta', 3.4, 'dry'),
+      i('marinara', 0.75),
+      i('spinach', 1.5),
+      i('parmesan', 2),
+      i('eggs', 0.25, 'binder'),
+      i('italianSeasoning', 1),
+      i('garlic', 0.5),
+      i('oliveOil', 0.5),
     ],
     [
-      'Cook rice per package (or use batch-cooked rice).',
-      'Season chicken with taco seasoning and a pinch of salt.',
-      'Cook chicken in a hot skillet 5–6 min per side until 165°F. Rest 3 min, then slice.',
-      'Sauté sliced pepper 3–4 min in the same pan.',
-      'Warm and rinse black beans.',
-      'Build bowl: rice, lettuce, beans, chicken, peppers, salsa and avocado.',
-    ], ['meal-prep']),
-  r('yogurt-granola-bowl', 'Greek Yogurt & Granola', 'snack1', 350, 28, 6, 3,
-    [
-      i('Greek yogurt, nonfat', 1, 'cup', D),
-      i('Blueberries', 0.5, 'cup', P),
-      i('Granola', 0.25, 'cup', G, 'certified GF'),
-      i('Honey', 1, 'tsp', C),
-    ],
-    ['Spoon yogurt into a bowl.', 'Top with blueberries and granola, drizzle with honey.']),
-  r('salmon-potatoes-asparagus', 'Lemon Salmon, Potatoes & Asparagus', 'meal2', 950, 45, 38, 35,
-    [
-      i('Salmon fillet', 6, 'oz', M),
-      i('Yukon gold potatoes', 300, 'g', P),
-      i('Asparagus', 0.5, 'bunch', P),
-      i('Olive oil', 1.5, 'tbsp', C),
-      i('Lemon', 0.5, 'each', P),
-    ],
-    [
-      'Heat oven to 425°F.',
-      'Cube potatoes, toss with 1 tbsp olive oil, salt and pepper. Roast 15 min.',
-      'Add salmon and asparagus (tossed in remaining oil) to the pan.',
-      'Roast 12–14 min more until salmon flakes and potatoes are crisp.',
-      'Finish with fresh lemon juice.',
-    ]),
-  r('pb-banana-shake', 'PB Banana Protein Shake', 'snack2', 400, 35, 12, 3,
-    [...shakeBase, i('Banana', 1, 'each', P), i('Peanut butter', 1, 'tbsp', N)],
-    ['Blend everything with a handful of ice until smooth.']),
+      BATCH,
+      'Heat oven to 400°F. Mix turkey, eggs, Italian seasoning, garlic, half the parmesan and a pinch of salt. Roll into golf-ball meatballs (about 28 from 2 lb).',
+      'Bake on an oiled sheet pan 16–18 min until 165°F.',
+      'Boil the whole box of pasta. GF pasta goes soft fast, so taste a minute early. Toss with a little oil.',
+      'Warm the jar of marinara, wilt in the spinach, add meatballs.',
+      PACK,
+      'Serve over pasta with the rest of the parmesan.',
+    ], ['leftovers']),
 
-  // ---------------- Tuesday ----------------
-  r('beef-taco-bowl', 'Beef Taco Bowl', 'meal1', 850, 55, 26, 20,
+  r('chicken-fajita-bowl', 'Sheet-Pan Chicken Fajita Bowl', 'meal2', 30,
     [
-      i('Ground beef, 93% lean', 7, 'oz', M),
-      i('White rice (dry)', 0.33, 'cup', G, '≈1 cup cooked'),
-      i('Black beans, canned', 0.33, 'cup', G),
-      i('Pico de gallo', 0.33, 'cup', P),
-      i('Avocado', 0.25, 'each', P),
-      i('Greek yogurt, nonfat', 2, 'tbsp', D, 'sour-cream swap'),
-      i('Taco seasoning', 1, 'tbsp', C, 'GF'),
+      i('chicken', 8),
+      i('rice', 0.5, 'dry'),
+      i('blackBeans', 0.4),
+      i('pepper', 0.85),
+      i('onion', 0.55),
+      i('avocado', 0.3),
+      i('salsa', 0.25),
+      i('tacoSeasoning', 1),
+      i('oliveOil', 0.5),
     ],
     [
-      'Brown beef in a skillet over medium-high, breaking it up, 6–8 min.',
-      'Stir in taco seasoning and a splash of water; simmer 2 min.',
-      'Build bowl with rice, beans, beef, pico, avocado and a dollop of yogurt.',
-    ], ['meal-prep']),
-  r('cottage-pineapple-ricecakes', 'Cottage Cheese, Pineapple & Rice Cakes', 'snack1', 350, 28, 5, 2,
-    [
-      i('Cottage cheese, low-fat', 1, 'cup', D),
-      i('Pineapple chunks', 0.75, 'cup', P),
-      i('Rice cakes', 2, 'each', N, 'GF'),
-    ],
-    ['Serve cottage cheese topped with pineapple, rice cakes on the side.']),
-  r('chicken-baked-potato', 'Chicken, Baked Potato & Broccoli', 'meal2', 950, 75, 20, 50,
-    [
-      i('Chicken breast', 8, 'oz', M),
-      i('Russet potato, large', 1, 'each', P),
-      i('Broccoli florets', 1.5, 'cup', P),
-      i('Olive oil', 1, 'tbsp', C),
-      i('Greek yogurt, nonfat', 0.25, 'cup', D, 'potato topping'),
-    ],
-    [
-      'Pierce potato, microwave 8–10 min (or bake 425°F for 45 min).',
-      'Season and bake chicken at 425°F for 20–22 min until 165°F.',
-      'Roast broccoli with olive oil for the last 15 min.',
-      'Split potato and top with Greek yogurt, salt and chives.',
-    ]),
-  r('berry-almond-shake', 'Berry Shake & Almonds', 'snack2', 400, 30, 16, 3,
-    [...shakeBase, i('Strawberries', 1, 'cup', P), i('Almonds', 0.125, 'cup', N, '≈ 20 almonds')],
-    ['Blend protein, milk and strawberries with ice.', 'Have almonds on the side.']),
+      BATCH,
+      'Start a pot of rice (1¾ cups dry for the batch).',
+      'Heat oven to 425°F. Slice 1¾ lb chicken, all 3 peppers and 2 onions into strips; toss with oil and taco seasoning on two sheet pans.',
+      'Roast 20–22 min, stirring once, until chicken is 165°F and peppers char at the edges.',
+      'Warm one can of black beans.',
+      PACK,
+      'Build bowls: rice, beans, fajita chicken and veg, salsa. Slice avocado fresh at serving (pack lunches without it; add a fresh one tomorrow).',
+    ], ['leftovers', 'meal-prep']),
 
-  // ---------------- Wednesday ----------------
-  r('mediterranean-chicken-bowl', 'Mediterranean Chicken Bowl', 'meal1', 850, 65, 30, 25,
+  r('korean-beef-bowl', 'Korean Beef & Broccoli Rice Bowl', 'meal2', 25,
     [
-      i('Chicken breast', 7, 'oz', M),
-      i('Quinoa (dry)', 0.33, 'cup', G, '≈1 cup cooked'),
-      i('Cucumber', 0.5, 'each', P),
-      i('Cherry tomatoes', 0.75, 'cup', P),
-      i('Feta cheese', 1, 'oz', D),
-      i('Olive oil', 1, 'tbsp', C),
-      i('Lemon', 0.5, 'each', P),
-      i('Dried oregano', 0.5, 'tsp', C),
+      i('beef', 9),
+      i('rice', 0.5, 'dry'),
+      i('broccoli', 1.5),
+      i('tamari', 1.25),
+      i('honey', 1),
+      i('sesameOil', 1),
+      i('garlic', 1),
+      i('ginger', 0.5),
+      i('greenOnion', 1),
     ],
     [
-      'Rinse quinoa and simmer 15 min in 2/3 cup water; fluff.',
-      'Season chicken with oregano, salt and pepper; grill or pan-sear until 165°F. Slice.',
-      'Whisk olive oil and lemon juice for the dressing.',
-      'Dice cucumber, halve tomatoes. Build bowl, crumble feta over, dress.',
-    ], ['meal-prep']),
-  r('yogurt-oats-chia', 'Yogurt, Oats & Chia', 'snack1', 350, 30, 8, 3,
-    [
-      i('Greek yogurt, nonfat', 1, 'cup', D),
-      i('Rolled oats', 0.25, 'cup', G, 'certified GF'),
-      i('Strawberries', 0.5, 'cup', P),
-      i('Chia seeds', 1, 'tbsp', N),
-    ],
-    ['Stir oats and chia into yogurt (overnight is best).', 'Top with sliced strawberries.']),
-  r('chicken-fried-rice', 'Chicken Fried Rice', 'meal2', 950, 65, 22, 25,
-    [
-      i('Chicken breast', 7, 'oz', M, 'diced ½-inch'),
-      i('White rice (dry)', 0.5, 'cup', G, '≈1½ cups cooked; day-old is best'),
-      i('Eggs', 2, 'each', D),
-      i('Frozen mixed vegetables', 1, 'cup', F),
-      i('Tamari', 2, 'tbsp', C, 'GF soy sauce'),
-      i('Sesame oil', 1, 'tsp', C),
-      i('Avocado oil', 1, 'tsp', C),
-      i('Green onions', 2, 'each', P),
-    ],
-    [
-      'Heat avocado oil in a wok or large skillet over high heat.',
-      'Season diced chicken with a pinch of salt and cook 5–6 min, stirring, until browned and 165°F; set aside.',
-      'Scramble eggs in the pan, then add vegetables and cook 3 min.',
-      'Add cold rice, press flat and let it crisp 2 min, then toss.',
-      'Return chicken, add tamari and sesame oil, toss with green onions.',
-    ]),
-  r('pb-banana-shake-2', 'PB Banana Protein Shake', 'snack2', 400, 32, 11, 3,
-    [...shakeBase, i('Banana', 1, 'each', P), i('Peanut butter', 1, 'tbsp', N)],
-    ['Blend everything with a handful of ice until smooth.']),
+      BATCH,
+      'Start a pot of rice (1¾ cups dry for the batch).',
+      'Brown 2 lb beef in a big skillet over medium-high, 8 min. Drain any fat.',
+      'Stir in garlic, ginger, tamari and honey; simmer 2 min until glossy.',
+      'Microwave the broccoli in its bag, or steam it, 5–6 min.',
+      PACK,
+      'Serve beef and broccoli over rice; finish with sesame oil and sliced green onion.',
+    ], ['leftovers', 'meal-prep']),
 
-  // ---------------- Thursday ----------------
-  r('turkey-burger-fries', 'Turkey Burger & Sweet Potato Fries', 'meal1', 850, 55, 30, 30,
+  r('bbq-chicken-potatoes', 'BBQ Chicken Loaded Potatoes', 'meal2', 45,
     [
-      i('Ground turkey, 93% lean', 8, 'oz', M),
-      i('GF burger bun', 1, 'each', G, 'certified GF'),
-      i('Sweet potato', 1, 'each', P),
-      i('Olive oil', 2, 'tsp', C),
-      i('Romaine lettuce', 2, 'leaves', P),
-      i('Tomato', 0.5, 'each', P),
+      i('chicken', 8),
+      i('russet', 370, 'about 1 large'),
+      i('broccoli', 1),
+      i('bbq', 2),
+      i('greekYogurt', 0.25, 'sour-cream swap'),
+      i('cheddar', 0.125),
+      i('greenOnion', 1),
+      i('oliveOil', 0.5),
     ],
     [
-      'Heat oven to 425°F. Cut sweet potato into fries, toss in oil and salt, bake 25 min flipping once.',
-      'Form turkey into a patty, season, and cook 5–6 min per side to 165°F.',
-      'Toast bun, assemble with lettuce and tomato.',
-    ]),
-  r('cottage-blueberry-walnut', 'Cottage Cheese, Blueberries & Walnuts', 'snack1', 350, 28, 16, 2,
-    [
-      i('Cottage cheese, low-fat', 1, 'cup', D),
-      i('Blueberries', 0.33, 'cup', P),
-      i('Walnuts', 0.125, 'cup', N),
-    ],
-    ['Top cottage cheese with blueberries and chopped walnuts.']),
-  r('sirloin-potato-broccoli', 'Sirloin, Baked Potato & Broccoli', 'meal2', 950, 65, 22, 50,
-    [
-      i('Sirloin steak', 7, 'oz', M),
-      i('Russet potato, large', 1, 'each', P),
-      i('Broccoli florets', 1.5, 'cup', P),
-      i('Greek yogurt, nonfat', 0.25, 'cup', D, 'potato topping'),
-      i('Olive oil', 1, 'tsp', C),
-    ],
-    [
-      'Bake or microwave potato as on Tuesday.',
-      'Pat steak dry, season well. Sear in a very hot pan 3–4 min per side for medium-rare (130°F).',
-      'Rest 5 min, slice against the grain.',
-      'Steam or roast broccoli. Top potato with Greek yogurt.',
-    ]),
-  r('banana-ricecake-shake', 'Protein Shake, Banana & Rice Cakes', 'snack2', 400, 32, 4, 3,
-    [
-      i('Whey protein powder', 1, 'scoop', S, 'GF-certified'),
-      i('Milk, skim', 1, 'cup', D),
-      i('Banana', 1, 'each', P),
-      i('Rice cakes', 2, 'each', N, 'GF'),
-    ],
-    ['Shake protein with milk.', 'Eat with banana and rice cakes.']),
+      BATCH,
+      'Pierce 4 large potatoes. Microwave 10–12 min (or bake at 425°F for 45 min).',
+      'Season chicken with salt, pepper and a little oil. Bake at 425°F for 20–22 min to 165°F, then shred and toss with BBQ sauce.',
+      'Steam the broccoli.',
+      PACK,
+      'Split potatoes, pile on BBQ chicken and broccoli, top with Greek yogurt, cheddar and green onion.',
+    ], ['leftovers', 'meal-prep']),
 
-  // ---------------- Friday ----------------
-  r('chicken-fajita-bowl', 'Chicken Fajita Bowl', 'meal1', 850, 65, 20, 25,
+  r('beef-taco-bowl', 'Beef Taco Bowl', 'meal2', 25,
     [
-      i('Chicken breast', 7, 'oz', M),
-      i('White rice (dry)', 0.33, 'cup', G, '≈1 cup cooked'),
-      i('Black beans, canned', 0.5, 'cup', G),
-      i('Bell pepper', 1, 'each', P),
-      i('Yellow onion', 0.5, 'each', P),
-      i('Avocado', 0.25, 'each', P),
-      i('Salsa', 0.25, 'cup', C, 'check label for GF'),
-      i('Fajita seasoning', 1, 'tbsp', C, 'GF'),
+      i('beef', 9),
+      i('rice', 0.5, 'dry'),
+      i('blackBeans', 0.45),
+      i('romaine', 1.5),
+      i('salsa', 0.25),
+      i('avocado', 0.3),
+      i('cheddar', 0.1),
+      i('greekYogurt', 0.125, 'sour-cream swap'),
+      i('tacoSeasoning', 1),
     ],
     [
-      'Slice chicken, peppers and onion into strips.',
-      'Toss chicken with fajita seasoning; sear in a hot skillet 6–7 min.',
-      'Add peppers and onion, cook 4–5 min until charred at the edges.',
-      'Serve over rice with beans, avocado and salsa.',
-    ], ['meal-prep']),
-  r('yogurt-berries-almonds', 'Greek Yogurt, Berries & Almonds', 'snack1', 350, 30, 14, 2,
-    [
-      i('Greek yogurt, nonfat', 1, 'cup', D),
-      i('Mixed berries', 0.5, 'cup', P),
-      i('Almonds', 0.125, 'cup', N),
-    ],
-    ['Top yogurt with berries and almonds.']),
-  r('salmon-quinoa-veg', 'Salmon, Quinoa & Roasted Vegetables', 'meal2', 950, 55, 38, 35,
-    [
-      i('Salmon fillet', 7, 'oz', M),
-      i('Quinoa (dry)', 0.5, 'cup', G, '≈1½ cups cooked'),
-      i('Zucchini', 1, 'each', P),
-      i('Bell pepper', 0.5, 'each', P),
-      i('Red onion', 0.5, 'each', P),
-      i('Olive oil', 1, 'tbsp', C),
-    ],
-    [
-      'Heat oven to 425°F. Chop vegetables, toss in olive oil and salt; roast 20 min.',
-      'Simmer quinoa 15 min in 1 cup water.',
-      'Add salmon to the sheet pan for the final 12–14 min.',
-      'Plate salmon over quinoa with the vegetables.',
-    ]),
-  r('shake-banana-cottage', 'Protein Shake, Banana & Cottage Cheese', 'snack2', 400, 40, 5, 3,
-    [
-      i('Whey protein powder', 1, 'scoop', S, 'GF-certified'),
-      i('Water or ice', 1, 'cup', P),
-      i('Banana', 1, 'each', P),
-      i('Cottage cheese, low-fat', 0.5, 'cup', D),
-    ],
-    ['Shake protein with water.', 'Eat with banana and cottage cheese.']),
+      BATCH,
+      'Start a pot of rice (1¾ cups dry for the batch).',
+      'Brown 2 lb beef in a big skillet, 8 min. Stir in taco seasoning and ½ cup water; simmer 3 min.',
+      'Warm the black beans. Chop the romaine.',
+      PACK,
+      'Build bowls: rice, lettuce, beans, beef, salsa, cheddar, a spoon of Greek yogurt and avocado.',
+    ], ['leftovers', 'meal-prep']),
 
-  // ---------------- Saturday ----------------
-  r('gf-protein-pancakes', 'GF Protein Pancakes', 'meal1', 850, 55, 18, 20,
+  // ================= Single dinners (just tonight, for both) =================
+  r('lemon-salmon-potatoes', 'Lemon Salmon, Potatoes & Green Beans', 'meal2', 35,
     [
-      i('Rolled oats', 0.75, 'cup', G, 'certified GF'),
-      i('Eggs', 2, 'each', D),
-      i('Egg whites', 0.5, 'cup', D),
-      i('Whey protein powder', 1, 'scoop', S, 'GF-certified'),
-      i('Mixed berries', 1, 'cup', P),
-      i('Maple syrup', 2, 'tbsp', C),
-      i('Baking powder', 1, 'tsp', G),
+      i('salmon', 8, 'two 4 oz fillets'),
+      i('russet', 290),
+      i('greenBeans', 1.5),
+      i('oliveOil', 1),
+      i('lemon', 0.5),
+      i('garlic', 0.5),
     ],
     [
-      'Blend oats into flour, then blend in eggs, egg whites, protein and baking powder.',
+      'Thaw salmon in the fridge overnight (or in cold water 30 min).',
+      'Heat oven to 425°F. Cube potatoes, toss with half the oil, salt and pepper. Roast 20 min.',
+      'Add salmon and green beans (tossed in the rest of the oil and garlic) to the pan.',
+      'Roast 12–14 min more until salmon flakes. Finish with lemon juice.',
+    ]),
+
+  r('sirloin-sweet-potato', 'Sirloin, Sweet Potato & Spinach Salad', 'meal2', 50,
+    [
+      i('sirloin', 9),
+      i('sweetPotato', 1),
+      i('spinach', 1.75),
+      i('avocado', 0.3),
+      i('oliveOil', 0.75),
+      i('lemon', 0.25),
+      i('honey', 0.5),
+    ],
+    [
+      'Bake sweet potatoes at 425°F for 45 min (or microwave 8–10 min).',
+      'Pat steaks dry and salt well. Sear in a very hot pan 3–4 min per side for medium-rare (130°F). Rest 5 min, slice against the grain.',
+      'Toss spinach and sliced avocado with olive oil, lemon, salt and pepper.',
+      'Split sweet potato and drizzle with honey.',
+    ]),
+
+  // Alternate (swap in any night; same groceries as the base week)
+  r('chicken-fried-rice', 'Chicken Fried Rice', 'meal2', 25,
+    [
+      i('chicken', 8, 'diced ½-inch'),
+      i('rice', 0.45, 'dry; day-old is best'),
+      i('eggs', 1.5),
+      i('broccoli', 1),
+      i('pepper', 0.5),
+      i('greenOnion', 1),
+      i('tamari', 1.5),
+      i('sesameOil', 1),
+      i('oliveOil', 0.5),
+    ],
+    [
+      BATCH,
+      'Use cold leftover rice if you have it, or cook it early and spread it on a tray to cool.',
+      'Heat oil in your biggest skillet over high. Cook diced chicken 5–6 min until 165°F; set aside.',
+      'Scramble the eggs, then add diced pepper and broccoli for 3 min.',
+      'Add rice, press flat and let it crisp 2 min, then toss.',
+      'Return chicken, add tamari and sesame oil, finish with green onion.',
+      PACK,
+    ], ['leftovers']),
+
+  // ================= Weekend breakfasts (Meal 1) =================
+  r('gf-protein-pancakes', 'GF Protein Pancakes', 'meal1', 20,
+    [
+      i('oats', 0.75),
+      i('eggs', 2),
+      i('whey', 1),
+      i('milk', 0.25),
+      i('bakingPowder', 1),
+      i('banana', 1, 'half in batter, half on top'),
+      i('berries', 0.75),
+      i('peanutButter', 1),
+      i('honey', 0.5),
+    ],
+    [
+      'Blend oats into flour, then blend in eggs, whey, milk, half the banana and baking powder.',
       'Rest batter 3 min. Cook ¼-cup pancakes on a greased skillet over medium, 2 min per side.',
-      'Top with berries and maple syrup.',
+      'Warm berries in the microwave 1 min. Top pancakes with berries, banana, a swirl of peanut butter and honey.',
     ]),
-  r('cottage-pineapple-almonds', 'Cottage Cheese, Pineapple & Almonds', 'snack1', 350, 28, 14, 2,
-    [
-      i('Cottage cheese, low-fat', 1, 'cup', D),
-      i('Pineapple chunks', 0.5, 'cup', P),
-      i('Almonds', 0.125, 'cup', N),
-    ],
-    ['Top cottage cheese with pineapple and almonds.']),
-  r('chicken-thighs-potatoes-corn', 'Chicken Thighs, Potatoes, Corn & Salad', 'meal2', 950, 70, 32, 40,
-    [
-      i('Chicken thighs, boneless skinless', 10, 'oz', M),
-      i('Yukon gold potatoes', 250, 'g', P),
-      i('Corn on the cob', 1, 'each', P),
-      i('Mixed greens', 2, 'cup', P),
-      i('Olive oil', 2, 'tsp', C),
-      i('Balsamic vinegar', 1, 'tbsp', C),
-    ],
-    [
-      'Heat oven or grill to 425°F. Cube and roast potatoes 30 min.',
-      'Season thighs; grill or roast 18–20 min to 175°F.',
-      'Grill or boil corn 8–10 min.',
-      'Toss greens with olive oil and balsamic.',
-    ]),
-  r('yogurt-banana-pb', 'Greek Yogurt, Banana & PB', 'snack2', 400, 30, 12, 2,
-    [
-      i('Greek yogurt, nonfat', 1, 'cup', D),
-      i('Banana', 1, 'each', P),
-      i('Peanut butter', 1, 'tbsp', N),
-    ],
-    ['Slice banana over yogurt and swirl in peanut butter.']),
 
-  // ---------------- Sunday ----------------
-  r('eggs-turkey-bacon-potatoes', 'Eggs, Turkey Bacon & Breakfast Potatoes', 'meal1', 850, 55, 32, 25,
+  r('veggie-scramble-potatoes', 'Veggie Scramble & Breakfast Potatoes', 'meal1', 25,
     [
-      i('Eggs', 3, 'each', D),
-      i('Egg whites', 0.5, 'cup', D),
-      i('Turkey bacon', 3, 'slices', M, 'check label for GF'),
-      i('Yukon gold potatoes', 250, 'g', P),
-      i('Olive oil', 1, 'tsp', C),
-      i('Mixed berries', 1, 'cup', P),
+      i('eggs', 4),
+      i('cottage', 0.5, 'whisked in for fluffy eggs'),
+      i('russet', 250),
+      i('onion', 0.25),
+      i('spinach', 1),
+      i('cheddar', 0.1),
+      i('oliveOil', 0.5),
+      i('salsa', 0.1),
     ],
     [
-      'Dice potatoes; microwave 4 min, then crisp in a skillet with olive oil 8–10 min.',
-      'Cook turkey bacon in a separate pan 3–4 min per side.',
-      'Scramble eggs and egg whites over low heat.',
-      'Serve with fruit on the side.',
+      'Dice potatoes; microwave 4 min, then crisp in a skillet with oil and diced onion, 8–10 min.',
+      'Whisk eggs with cottage cheese, salt and pepper.',
+      'Scramble over low heat; fold in spinach and cheddar at the end.',
+      'Serve with salsa.',
     ]),
-  r('shake-apple', 'Protein Shake & Apple', 'snack1', 350, 30, 3, 2,
-    [
-      i('Whey protein powder', 1, 'scoop', S, 'GF-certified'),
-      i('Milk, skim', 1, 'cup', D),
-      i('Apple', 1, 'each', P),
-    ],
-    ['Shake protein with milk. Eat with an apple.']),
-  r('turkey-meatballs-gf-pasta', 'Turkey Meatballs & GF Pasta', 'meal2', 950, 65, 24, 35,
-    [
-      i('Ground turkey, 93% lean', 7, 'oz', M),
-      i('GF pasta (dry)', 3, 'oz', G, 'certified GF'),
-      i('Marinara sauce', 0.75, 'cup', C, 'check label for GF'),
-      i('Parmesan, grated', 2, 'tbsp', D),
-      i('Eggs', 1, 'each', D, 'binder (half used)'),
-      i('Spinach', 2, 'cup', P),
-      i('Italian seasoning', 1, 'tsp', C),
-    ],
-    [
-      'Mix turkey, egg, Italian seasoning, half the parmesan and salt. Roll into 8 meatballs.',
-      'Bake at 400°F for 16–18 min (or brown in a skillet).',
-      'Boil pasta per package. GF pasta goes soft fast, so taste a minute early.',
-      'Warm marinara, wilt in spinach, add meatballs.',
-      'Serve over pasta topped with remaining parmesan.',
-    ]),
-  r('yogurt-berries-walnuts', 'Greek Yogurt, Berries & Walnuts', 'snack2', 400, 30, 18, 2,
-    [
-      i('Greek yogurt, nonfat', 1, 'cup', D),
-      i('Mixed berries', 0.75, 'cup', P),
-      i('Walnuts', 0.25, 'cup', N),
-    ],
-    ['Top yogurt with berries and walnuts.']),
+
+  // ================= Snacks (Nick) =================
+  r('yogurt-berry-bowl', 'Greek Yogurt Berry Bowl', 'snack1', 3,
+    [i('greekYogurt', 1), i('berries', 0.5, 'thawed'), i('oats', 0.33), i('honey', 1)],
+    ['Spoon yogurt into a bowl. Top with berries (thaw overnight in the fridge), oats and honey.']),
+
+  r('cottage-berry-ricecakes', 'Cottage Cheese, Berries & Rice Cakes', 'snack1', 2,
+    [i('cottage', 1), i('berries', 0.5, 'thawed'), i('riceCakes', 2), i('honey', 0.5)],
+    ['Top cottage cheese with berries and a drizzle of honey. Rice cakes on the side.']),
+
+  r('pb-banana-shake', 'PB Banana Protein Shake', 'snack2', 3,
+    [i('whey', 1), i('milk', 1), i('banana', 1), i('peanutButter', 1)],
+    ['Blend everything with a handful of ice until smooth.']),
+
+  r('berry-yogurt-shake', 'Berry Yogurt Protein Shake', 'snack2', 3,
+    [i('whey', 1), i('milk', 1), i('berries', 1), i('greekYogurt', 0.5), i('peanutButter', 0.5)],
+    ['Blend everything with a splash of water until smooth.']),
 ]
 
 export const RECIPE_BY_ID: Record<string, Recipe> = Object.fromEntries(RECIPES.map((x) => [x.id, x]))
@@ -370,18 +261,45 @@ export const RECIPE_BY_ID: Record<string, Recipe> = Object.fromEntries(RECIPES.m
 // replacement so old plans and grocery lists pick up the new recipe.
 const RETIRED: Record<string, string> = {
   'shrimp-fried-rice': 'chicken-fried-rice', // Nick doesn't eat shrimp
+  // 2026-11-30: plan rebuilt for two people on one budget
+  'chicken-burrito-bowl': 'chicken-fajita-bowl',
+  'mediterranean-chicken-bowl': 'chicken-fajita-bowl',
+  'salmon-potatoes-asparagus': 'lemon-salmon-potatoes',
+  'salmon-quinoa-veg': 'lemon-salmon-potatoes',
+  'chicken-baked-potato': 'bbq-chicken-potatoes',
+  'chicken-thighs-potatoes-corn': 'bbq-chicken-potatoes',
+  'turkey-burger-fries': 'turkey-meatballs-gf-pasta',
+  'sirloin-potato-broccoli': 'sirloin-sweet-potato',
+  'eggs-turkey-bacon-potatoes': 'veggie-scramble-potatoes',
+  'yogurt-granola-bowl': 'yogurt-berry-bowl',
+  'yogurt-oats-chia': 'yogurt-berry-bowl',
+  'yogurt-berries-almonds': 'yogurt-berry-bowl',
+  'cottage-pineapple-ricecakes': 'cottage-berry-ricecakes',
+  'cottage-blueberry-walnut': 'cottage-berry-ricecakes',
+  'cottage-pineapple-almonds': 'cottage-berry-ricecakes',
+  'shake-apple': 'cottage-berry-ricecakes',
+  'pb-banana-shake-2': 'pb-banana-shake',
+  'banana-ricecake-shake': 'pb-banana-shake',
+  'shake-banana-cottage': 'pb-banana-shake',
+  'yogurt-banana-pb': 'pb-banana-shake',
+  'berry-almond-shake': 'berry-yogurt-shake',
+  'yogurt-berries-walnuts': 'berry-yogurt-shake',
 }
 for (const [oldId, newId] of Object.entries(RETIRED)) RECIPE_BY_ID[oldId] = RECIPE_BY_ID[newId]
 
-/** The agreed 7-day rotation, Monday first. */
+/**
+ * The 7-day rotation, Monday first. Meal 1 on weekdays is the leftover of the
+ * night before (Monday's comes from Sunday's pasta), so there are five cook
+ * nights, two quick single dinners, and two weekend breakfasts.
+ */
 export const BASE_WEEK: Record<Slot, string>[] = [
-  { meal1: 'chicken-burrito-bowl', snack1: 'yogurt-granola-bowl', meal2: 'salmon-potatoes-asparagus', snack2: 'pb-banana-shake' },
-  { meal1: 'beef-taco-bowl', snack1: 'cottage-pineapple-ricecakes', meal2: 'chicken-baked-potato', snack2: 'berry-almond-shake' },
-  { meal1: 'mediterranean-chicken-bowl', snack1: 'yogurt-oats-chia', meal2: 'chicken-fried-rice', snack2: 'pb-banana-shake-2' },
-  { meal1: 'turkey-burger-fries', snack1: 'cottage-blueberry-walnut', meal2: 'sirloin-potato-broccoli', snack2: 'banana-ricecake-shake' },
-  { meal1: 'chicken-fajita-bowl', snack1: 'yogurt-berries-almonds', meal2: 'salmon-quinoa-veg', snack2: 'shake-banana-cottage' },
-  { meal1: 'gf-protein-pancakes', snack1: 'cottage-pineapple-almonds', meal2: 'chicken-thighs-potatoes-corn', snack2: 'yogurt-banana-pb' },
-  { meal1: 'eggs-turkey-bacon-potatoes', snack1: 'shake-apple', meal2: 'turkey-meatballs-gf-pasta', snack2: 'yogurt-berries-walnuts' },
+  { meal1: 'turkey-meatballs-gf-pasta', snack1: 'yogurt-berry-bowl', meal2: 'chicken-fajita-bowl', snack2: 'pb-banana-shake' },
+  { meal1: 'chicken-fajita-bowl', snack1: 'cottage-berry-ricecakes', meal2: 'korean-beef-bowl', snack2: 'berry-yogurt-shake' },
+  { meal1: 'korean-beef-bowl', snack1: 'yogurt-berry-bowl', meal2: 'bbq-chicken-potatoes', snack2: 'pb-banana-shake' },
+  { meal1: 'bbq-chicken-potatoes', snack1: 'cottage-berry-ricecakes', meal2: 'beef-taco-bowl', snack2: 'berry-yogurt-shake' },
+  { meal1: 'beef-taco-bowl', snack1: 'yogurt-berry-bowl', meal2: 'lemon-salmon-potatoes', snack2: 'pb-banana-shake' },
+  { meal1: 'gf-protein-pancakes', snack1: 'cottage-berry-ricecakes', meal2: 'sirloin-sweet-potato', snack2: 'berry-yogurt-shake' },
+  { meal1: 'veggie-scramble-potatoes', snack1: 'yogurt-berry-bowl', meal2: 'turkey-meatballs-gf-pasta', snack2: 'pb-banana-shake' },
 ]
 
 export const SLOT_LABEL: Record<Slot, string> = {

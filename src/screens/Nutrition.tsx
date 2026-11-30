@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { db } from '../db'
-import { useSettings } from '../hooks'
+import { saveSettings, useHousehold, useSettings } from '../hooks'
 import { Bar, LargeTitle, NavBar, Ring, Row, Section, Segmented, Sheet, useToast } from '../components/ui'
 import { IconCheck, IconClock, IconPlus, IconTrash } from '../components/icons'
 import { RECIPE_BY_ID, RECIPES, SLOT_LABEL, SLOTS } from '../data/recipes'
 import { addDays, fmtDate, isoWeekday, mondayOf, WEEKDAY_LONG, WEEKDAY_SHORT, ymd } from '../lib/dates'
-import { AISLE_ORDER, dayPlanMacros, entryMacros, fmtQty, groceryFor, shoppingHint, sumMacros, weekOrBase } from '../lib/nutrition'
+import { AISLE_ORDER, batchServings, dayPlanMacros, entryMacros, fmtQty, fmtUse, groceryFor, groceryTotals, isLeftover, money, sumMacros, weekOrBase, type GroceryLine, type Household } from '../lib/nutrition'
 import type { FoodEntry, Macros, Recipe, Slot } from '../types'
 
 type Tab = 'today' | 'plan' | 'grocery' | 'recipes'
@@ -152,7 +152,7 @@ function TodayLog() {
               {rec && !ateIt && (
                 <div className="meal-slot">
                   <Link to={`/recipe/${rec.id}`} className="grow" style={{ color: 'inherit', flex: 1, minWidth: 0 }}>
-                    <div className="slot" style={{ color: 'var(--text-2)' }}>Planned</div>
+                    <div className="slot" style={{ color: 'var(--text-2)' }}>Planned{slot === 'meal1' && isLeftover(week, isoWeekday(date) - 1) ? ' · leftovers' : ''}</div>
                     <div className="name">{rec.name}</div>
                     <div className="mac num">
                       {rec.kcal} kcal · {rec.protein}P · {rec.carbs}C · {rec.fat}F
@@ -373,7 +373,11 @@ function PlanWeek() {
           return (
             <div key={slot} className="meal-slot">
               <Link to={`/recipe/${r.id}`} style={{ color: 'inherit', flex: 1, minWidth: 0 }}>
-                <div className="slot">{SLOT_LABEL[slot]}</div>
+                <div className="slot">
+                  {SLOT_LABEL[slot]}
+                  {slot === 'meal1' && isLeftover(week, dayIdx) && ` · Leftovers from ${WEEKDAY_LONG[(dayIdx + 6) % 7]}`}
+                  {slot === 'meal2' && r.tags?.includes('leftovers') && ' · Batch, covers tomorrow\'s lunch'}
+                </div>
                 <div className="name">{r.name}</div>
                 <div className="mac num">
                   {r.kcal} kcal · {r.protein}P · {r.carbs}C · {r.fat}F
@@ -388,7 +392,7 @@ function PlanWeek() {
       </div>
       <p className="footnote" style={{ padding: '8px 4px' }}>
         {isCustom ? 'This week has custom swaps. ' : 'This week uses the base 7-day rotation. '}
-        Swaps only change this week, so you can plan ahead week by week.
+        Weeknight dinners are cooked as a batch that covers lunch the next day for both of you. If you swap a dinner, swap the next day's Meal 1 to match. Swaps only change this week.
       </p>
       {isCustom && (
         <button className="btn secondary" onClick={() => db.weeks.delete(weekStart)}>
@@ -420,19 +424,97 @@ function Grocery() {
   const [weekStart, setWeekStart] = useState(mondayOf(ymd()))
   const [range, setRange] = useState<'week' | 'half1' | 'half2'>('week')
   const week = usePlannedWeek(weekStart)
+  const household = useHousehold()
   const idx = range === 'week' ? [0, 1, 2, 3, 4, 5, 6] : range === 'half1' ? [0, 1, 2] : [3, 4, 5, 6]
-  const lines = groceryFor(week, idx)
+  const lines = groceryFor(week, idx, household)
+  const totals = groceryTotals(lines)
   const keyOf = (k: string) => `${k}|${range}`
   const checks = useLiveQuery(() => db.grocery.where('key').startsWith(weekStart).toArray(), [weekStart]) ?? []
   const checked = new Set(checks.filter((c) => c.checked).map((c) => c.key))
   const toggle = (k: string) => db.grocery.put({ key: k, checked: !checked.has(k) })
   const remaining = lines.filter((l) => !checked.has(keyOf(l.key))).length
   const [hideDone, setHideDone] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const budget = household.budget
+  const over = range === 'week' && totals.week > budget
+
+  const group = (title: string, items: GroceryLine[], footnote?: string) => {
+    const shown = items.filter((l) => !(hideDone && checked.has(keyOf(l.key))))
+    if (!shown.length) return null
+    return (
+      <>
+        <div className="section-title" style={{ marginTop: 22 }}>
+          <h2 style={{ fontSize: 20 }}>{title}</h2>
+        </div>
+        {footnote && <p className="footnote" style={{ padding: '0 4px 4px' }}>{footnote}</p>}
+        {AISLE_ORDER.map((aisle) => {
+          const rows = shown.filter((l) => l.aisle === aisle)
+          if (!rows.length) return null
+          return (
+            <div key={aisle}>
+              <div className="eyebrow" style={{ margin: '14px 4px 6px' }}>{aisle}</div>
+              <div className="list">
+                {rows.map((l) => {
+                  const on = checked.has(keyOf(l.key))
+                  return (
+                    <button key={l.key} className={`g-item${on ? ' checked' : ''}`} onClick={() => toggle(keyOf(l.key))}>
+                      <div className={`circle${on ? ' on' : ''}`}>{on && <IconCheck size={14} />}</div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div className="g-name">{l.item}</div>
+                        <div className="footnote">
+                          Plan uses {fmtUse(l)}
+                          {l.notes.length > 0 ? ` · ${l.notes.join(' · ')}` : ''}
+                        </div>
+                      </div>
+                      <div className="g-qty num">
+                        <b style={{ color: 'var(--text)' }}>{l.buy ?? `${fmtQty(l.qty)} ${l.unit}`}</b>
+                        {l.shelfPrice != null && (
+                          <small>{l.keeps && l.cost! < l.shelfPrice - 0.01 ? `${money(l.shelfPrice)} · ${money(l.cost!)} this wk` : money(l.shelfPrice)}</small>
+                        )}
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )
+        })}
+      </>
+    )
+  }
 
   return (
     <>
       <WeekNav weekStart={weekStart} setWeekStart={setWeekStart} />
       <Segmented value={range} onChange={setRange} options={[{ value: 'week', label: 'Full Week' }, { value: 'half1', label: 'Mon–Wed' }, { value: 'half2', label: 'Thu–Sun' }]} />
+
+      <div className="card num">
+        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
+          <div>
+            <div className="footnote" style={{ fontWeight: 600, color: 'var(--nutri)' }}>Estimated {range === 'week' ? 'weekly' : ''} cost</div>
+            <div className="mid">{money(totals.week)}</div>
+          </div>
+          {range === 'week' && (
+            <div style={{ textAlign: 'right' }}>
+              <div className="footnote">Budget</div>
+              <div style={{ fontSize: 17, fontWeight: 600, color: over ? 'var(--red, #ff3b30)' : 'var(--text)' }}>
+                {over ? `${money(totals.week - budget)} over` : `${money(budget - totals.week)} left`}
+              </div>
+            </div>
+          )}
+        </div>
+        {range === 'week' && <Bar value={totals.week / budget} color={over ? '#ff3b30' : 'var(--nutri)'} />}
+        <p className="footnote" style={{ marginTop: 8 }}>
+          Fresh items {money(totals.fresh)} + staples used {money(totals.stocked)}. If the pantry were empty, today's receipt would be about {money(totals.fullTrip)}.
+        </p>
+        <button className="row navbtn" style={{ padding: 0, marginTop: 6, fontSize: 15, gap: 4 }} onClick={() => setEditing(true)}>
+          {household.partner
+            ? `Feeds you + your fiancée (${portionLabel(household.portion)} portions${household.partnerSnacks ? ', snacks too' : ' on meals'})`
+            : 'Feeds just you'}{' '}
+          · Change
+        </button>
+      </div>
+
       <div className="row" style={{ justifyContent: 'space-between', padding: '0 4px' }}>
         <span className="footnote num">
           {remaining} of {lines.length} items left
@@ -441,43 +523,60 @@ function Grocery() {
           {hideDone ? 'Show checked' : 'Hide checked'}
         </button>
       </div>
-      {AISLE_ORDER.map((aisle) => {
-        const items = lines.filter((l) => l.aisle === aisle && !(hideDone && checked.has(keyOf(l.key))))
-        if (!items.length) return null
-        return (
-          <div key={aisle}>
-            <div className="eyebrow" style={{ margin: '18px 4px 6px' }}>{aisle}</div>
-            <div className="list">
-              {items.map((l) => {
-                const on = checked.has(keyOf(l.key))
-                const hint = shoppingHint(l)
-                return (
-                  <button key={l.key} className={`g-item${on ? ' checked' : ''}`} onClick={() => toggle(keyOf(l.key))}>
-                    <div className={`circle${on ? ' on' : ''}`}>{on && <IconCheck size={14} />}</div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div className="g-name">{l.item}</div>
-                      {l.notes.length > 0 && <div className="footnote">{l.notes.join(' · ')}</div>}
-                    </div>
-                    <div className="g-qty num">
-                      {fmtQty(l.qty)} {l.unit}
-                      {hint && <small>{hint}</small>}
-                    </div>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-        )
-      })}
+
+      {group('Buy This Week', lines.filter((l) => !l.keeps))}
+      {group('Staples', lines.filter((l) => l.keeps), 'These keep for weeks (pantry, freezer, eggs). Check what you have and only buy what ran out. The week is charged just for what it uses.')}
+
       {checks.some((c) => c.checked) && (
         <button className="btn secondary" style={{ marginTop: 16 }} onClick={() => db.grocery.bulkDelete(checks.map((c) => c.key))}>
           Uncheck All
         </button>
       )}
       <p className="footnote" style={{ padding: '12px 4px' }}>
-        Built from this week's plan, including your swaps. Rice, quinoa and pasta are listed dry. Look for "certified gluten-free" on oats, granola, buns, pasta, seasonings and protein powder.
+        Built from this week's plan, including your swaps, rounded up to the packages stores actually sell. Prices are estimates for Kroger/Walmart in the Nashville area, store brand. Rice, oats and pasta are listed dry. Look for "certified gluten-free" on oats, pasta, sauces, seasonings and protein powder.
       </p>
+      {editing && <HouseholdSheet onClose={() => setEditing(false)} />}
     </>
+  )
+}
+
+const PORTIONS: { value: string; label: string }[] = [
+  { value: '0.5', label: '½' },
+  { value: '0.67', label: '⅔' },
+  { value: '0.75', label: '¾' },
+  { value: '1', label: 'Same' },
+]
+const portionLabel = (p: number) => (p >= 1 ? 'same-size' : `${PORTIONS.find((x) => Math.abs(+x.value - p) < 0.02)?.label ?? `${Math.round(p * 100)}%`}-size`)
+
+function HouseholdSheet({ onClose }: { onClose: () => void }) {
+  const h = useHousehold()
+  const [budget, setBudget] = useState(String(h.budget))
+  const save = (patch: Partial<Household>) => saveSettings({ household: { ...h, ...patch } })
+  return (
+    <Sheet title="Household" onClose={onClose} action={<button className="navbtn bold" onClick={async () => { await save({ budget: Number(budget) || h.budget }); onClose() }}>Done</button>}>
+      <div className="list">
+        <div className="field">
+          <label>Fiancée eats from the plan</label>
+          <input type="checkbox" checked={h.partner} onChange={(e) => save({ partner: e.target.checked })} style={{ width: 24, height: 24 }} />
+        </div>
+        <div className="field">
+          <label>Her snacks too</label>
+          <input type="checkbox" disabled={!h.partner} checked={h.partnerSnacks} onChange={(e) => save({ partnerSnacks: e.target.checked })} style={{ width: 24, height: 24 }} />
+        </div>
+        <div className="field">
+          <label>Weekly budget ($)</label>
+          <input inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} onBlur={() => save({ budget: Number(budget) || h.budget })} />
+        </div>
+      </div>
+      {h.partner && (
+        <Section title="Her portion vs yours">
+          <Segmented value={PORTIONS.find((x) => Math.abs(+x.value - h.portion) < 0.02)?.value ?? '0.75'} onChange={(v) => save({ portion: Number(v) })} options={PORTIONS} />
+        </Section>
+      )}
+      <p className="footnote" style={{ padding: '8px 4px' }}>
+        Recipes and macros stay sized for you. Her portion scales the grocery list and the batch amounts on each recipe. ¾ means about 650–700 kcal per meal for her.
+      </p>
+    </Sheet>
   )
 }
 
@@ -504,10 +603,14 @@ function RecipeList() {
 export function RecipeDetail() {
   const { id } = useParams()
   const r = RECIPE_BY_ID[id ?? '']
-  const [servings, setServings] = useState(1)
+  const household = useHousehold()
+  const [mode, setMode] = useState<'mine' | 'batch'>('mine')
   const [toast, show] = useToast()
   const [have, setHave] = useState<Set<number>>(new Set())
   if (!r) return <NavBar title="Not found" />
+  const batch = batchServings(r.id, household)
+  const leftovers = r.tags?.includes('leftovers')
+  const servings = mode === 'batch' ? batch : 1
   return (
     <>
       <NavBar title="" />
@@ -524,10 +627,10 @@ export function RecipeDetail() {
         <div className="card num" style={{ marginTop: 8 }}>
           <div className="row" style={{ justifyContent: 'space-between' }}>
             {[
-              ['Calories', r.kcal * servings, '', 'var(--nutri)'],
-              ['Protein', r.protein * servings, 'g', 'var(--protein)'],
-              ['Carbs', r.carbs * servings, 'g', 'var(--carbs)'],
-              ['Fat', r.fat * servings, 'g', 'var(--fat)'],
+              ['Calories', r.kcal, '', 'var(--nutri)'],
+              ['Protein', r.protein, 'g', 'var(--protein)'],
+              ['Carbs', r.carbs, 'g', 'var(--carbs)'],
+              ['Fat', r.fat, 'g', 'var(--fat)'],
             ].map(([l, v, u, c]) => (
               <div key={l as string}>
                 <div className="footnote" style={{ color: c as string, fontWeight: 600 }}>{l}</div>
@@ -541,14 +644,27 @@ export function RecipeDetail() {
         </div>
         <div className="section-title">
           <h2>Ingredients</h2>
-          <div className="row">
-            <button className="btn small secondary" onClick={() => setServings(Math.max(1, servings - 1))}>−</button>
-            <span className="num" style={{ minWidth: 64, textAlign: 'center', fontSize: 15 }}>
-              {servings} serving{servings > 1 ? 's' : ''}
-            </span>
-            <button className="btn small secondary" onClick={() => setServings(servings + 1)}>+</button>
-          </div>
         </div>
+        {batch > 1 && (
+          <>
+            <Segmented
+              value={mode}
+              onChange={setMode}
+              options={[
+                { value: 'mine', label: 'Your portion' },
+                { value: 'batch', label: leftovers ? 'Cook batch (2 nights)' : 'Cook for both' },
+              ]}
+            />
+            {mode === 'batch' && (
+              <p className="footnote" style={{ padding: '0 4px 8px' }}>
+                {leftovers
+                  ? `Dinner tonight and lunch tomorrow for both of you: ${fmtQty(batch)}× your portion.`
+                  : `Dinner for both of you: ${fmtQty(batch)}× your portion.`}{' '}
+                Macros above stay per your portion.
+              </p>
+            )}
+          </>
+        )}
         <div className="list">
           {r.ingredients.map((ing, k) => {
             const on = have.has(k)
@@ -568,9 +684,7 @@ export function RecipeDetail() {
                   <div className="g-name">{ing.item}</div>
                   {ing.note && <div className="footnote">{ing.note}</div>}
                 </div>
-                <div className="g-qty num">
-                  {fmtQty(ing.qty * servings)} {ing.unit}
-                </div>
+                <div className="g-qty num">{fmtUse({ qty: ing.qty * servings, unit: ing.unit })}</div>
               </button>
             )
           })}
@@ -592,7 +706,7 @@ export function RecipeDetail() {
         >
           Log to Today
         </button>
-        <p className="footnote" style={{ padding: '12px 4px' }}>Macros are estimates from the meal plan. Calories and protein match the plan, and carbs and fat are calculated from them.</p>
+        <p className="footnote" style={{ padding: '12px 4px' }}>Macros are estimates for your portion, calculated from standard nutrition data for each ingredient.</p>
       </div>
       {toast}
     </>
