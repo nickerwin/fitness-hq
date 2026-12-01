@@ -2,7 +2,7 @@
 
 Claude runs an hourly check from 7 AM to 10 PM Central. Each run does two things, in this order:
 
-1. **Morning recap** (once a day, first run after 6 AM): see "Morning recap" at the end.
+1. **Morning recap** (once a day, first run after 9 AM): see "Morning recap" at the end.
 2. **Post-workout review** of any newly finished workout: steps 1 to 5 below.
 
 The Summary screen shows one coach card at a time. Today's post-workout note wins. Before that, today's morning recap shows. With neither, the latest post-workout note from the last 3 days shows.
@@ -68,7 +68,7 @@ Credentials live in `/mnt/project-files/coach/access.json`. The coach key can re
 python3 scripts/coach_pull.py --daily
 ```
 
-This prints yesterday's date when today's recap is due (6 AM to 2 PM Central, not written yet). **If it prints nothing, skip this part.** Otherwise:
+This prints yesterday's date when today's recap is due (9 AM to 2 PM Central, not written yet). **If it prints nothing, skip this part.** Otherwise:
 
 1. `python3 scripts/coach_pull.py --day <that date>` for everything logged that day: each food entry, the workout sets and notes, weight and steps. Use `--days 14` for trend context.
 2. Write 60 to 150 words of markdown covering both halves of the day:
