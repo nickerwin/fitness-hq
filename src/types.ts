@@ -284,6 +284,7 @@ export interface Checkin extends SyncFields {
  * Written by the coach (Claude) through the coach key, synced like everything else.
  * key "override:<exercise>"  → next session's weight for that exercise
  * key "summary:<session uid>" → post-workout analysis
+ * key "daily:<YYYY-MM-DD>"      → morning recap of the day before (food + workout), shown that day
  * key "targets"               → new daily calorie/macro targets
  */
 export interface CoachRecord extends SyncFields {
@@ -294,6 +295,8 @@ export interface CoachRecord extends SyncFields {
   reps?: number | null
   note?: string
   sessionUid?: string
+  /** daily recap: the day it covers */
+  forDate?: string
   title?: string
   body?: string
   kcal?: number

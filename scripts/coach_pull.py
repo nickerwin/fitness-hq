@@ -3,6 +3,8 @@
 
 Usage:
   python3 scripts/coach_pull.py --creds /mnt/project-files/coach/access.json [--days 21] [--out snapshot.json]
+  python3 scripts/coach_pull.py --daily          # prints yesterday's date if this morning's recap is due
+  python3 scripts/coach_pull.py --day 2026-11-30 # full detail for one day: food entries, workout, body
 
 The creds file holds {"url": "https://<project>.supabase.co", "key": "<publishable key>", "coach_token": "coach_..."}.
 FHQ_URL, FHQ_KEY and FHQ_COACH_TOKEN environment variables work too. Only the Python standard library is used.
@@ -62,6 +64,14 @@ def latest_by_key(rows):
         if not r["deleted"] and r["data"] is not None:
             out.setdefault(tbl, []).append(r["data"])
     return out
+
+
+TZ = "America/Chicago"  # Nick's time zone; the app's dates are his local dates
+
+
+def local_now():
+    from zoneinfo import ZoneInfo
+    return dt.datetime.now(ZoneInfo(TZ))
 
 
 def d(s):
@@ -158,15 +168,65 @@ def summarize(data, days):
     return "\n".join(lines)
 
 
+def day_detail(data, day):
+    """Everything logged on one day, for the morning recap."""
+    settings = (data.get("settings") or [{}])[0]
+    t = settings.get("targets", {})
+    lines = [f"# {day} ({d(day).strftime('%A')})", f"Targets: {t.get('kcal')} kcal, {t.get('protein')} g protein, {t.get('carbs')} g carbs, {t.get('fat')} g fat"]
+    food = sorted([f for f in data.get("food", []) if f.get("date") == day], key=lambda f: f.get("createdAt", ""))
+    tot = [0.0, 0.0, 0.0, 0.0]
+    lines.append(f"\n## Food ({len(food)} entries)")
+    for f in food:
+        sv = f.get("servings", 1) or 1
+        m = [(f.get(k) or 0) * sv for k in ("kcal", "protein", "carbs", "fat")]
+        tot = [a + b for a, b in zip(tot, m)]
+        lines.append(f"- {f.get('slot')}: {f.get('name')}" + (f" ×{sv}" if sv != 1 else "") + (" (plan recipe)" if f.get("recipeId") else "") + f" — {round(m[0])} kcal, {round(m[1])}P {round(m[2])}C {round(m[3])}F")
+    if food:
+        lines.append(f"Total: {round(tot[0])} kcal, {round(tot[1])} g protein, {round(tot[2])} g carbs, {round(tot[3])} g fat")
+    lines.append("\n## Training")
+    sessions = [s for s in data.get("sessions", []) if s.get("date") == day]
+    if not sessions:
+        lines.append("No workout logged.")
+    coach = {c["key"]: c for c in data.get("coach", [])}
+    for s in sessions:
+        where = ", LAKE HOUSE" if s.get("location") == "lake" else ""
+        lines.append(f"- {s['name']} ({s.get('status')}{where}, uid {s.get('uid')})" + (f" — notes: {s['notes']}" if s.get("notes") else ""))
+        for e in s.get("exercises", []):
+            sets = [x for x in e.get("sets", []) if x.get("done") and x.get("type") == "N"]
+            if sets:
+                lines.append(f"    {e['name']}: " + ", ".join(f"{x.get('weight')}×{x.get('reps')}" + (f"@{x['rir']}" if x.get("rir") is not None else "") for x in sets))
+        c = s.get("cardio")
+        if c and c.get("done"):
+            lines.append(f"    Cardio {c.get('modality')}: {c.get('minutes')} min" + (f", {c['distance']} mi" if c.get("distance") else "") + (f", HR {c['avgHr']}" if c.get("avgHr") else ""))
+        note = coach.get(f"summary:{s.get('uid')}")
+        if note:
+            lines.append(f"    Coach note already written: {note.get('title')}")
+    m = next((m for m in data.get("measurements", []) if m.get("date") == day), None)
+    lines.append("\n## Body")
+    lines.append(f"Weight {m.get('weight') or '—'} lb, steps {m.get('steps') or '—'}" if m else "Nothing logged.")
+    return "\n".join(lines)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--creds", default="/mnt/project-files/coach/access.json")
     ap.add_argument("--days", type=int, default=21)
     ap.add_argument("--out", help="also write the full deduplicated data as JSON here")
+    ap.add_argument("--daily", action="store_true", help="print yesterday's date if it's 6 AM to 2 PM in Nick's time zone and today's recap (coach key daily:<today>) isn't written yet; prints nothing otherwise")
+    ap.add_argument("--day", help="print everything logged on this date (YYYY-MM-DD)")
     ap.add_argument("--new", action="store_true", help="only list finished workouts from the last 3 days that have no coach note yet (one uid per line); prints nothing if none")
     a = ap.parse_args()
     url, key, tok = load_creds(a.creds if os.path.exists(a.creds) else None)
     data = latest_by_key(fetch_all(url, key, tok))
+    if a.daily:
+        now = local_now()
+        today = now.date()
+        if 6 <= now.hour < 14 and not any(c["key"] == f"daily:{today}" for c in data.get("coach", [])):
+            print((today - dt.timedelta(days=1)).isoformat())
+        return
+    if a.day:
+        print(day_detail(data, a.day))
+        return
     if a.new:
         have = {c["key"] for c in data.get("coach", [])}
         cutoff = (dt.date.today() - dt.timedelta(days=3)).isoformat()
