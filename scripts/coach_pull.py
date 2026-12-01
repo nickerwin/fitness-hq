@@ -212,7 +212,7 @@ def main():
     ap.add_argument("--creds", default="/mnt/project-files/coach/access.json")
     ap.add_argument("--days", type=int, default=21)
     ap.add_argument("--out", help="also write the full deduplicated data as JSON here")
-    ap.add_argument("--daily", action="store_true", help="print yesterday's date if it's 6 AM to 2 PM in Nick's time zone and today's recap (coach key daily:<today>) isn't written yet; prints nothing otherwise")
+    ap.add_argument("--daily", action="store_true", help="print yesterday's date if it's 9 AM to 2 PM in Nick's time zone and today's recap (coach key daily:<today>) isn't written yet; prints nothing otherwise")
     ap.add_argument("--day", help="print everything logged on this date (YYYY-MM-DD)")
     ap.add_argument("--new", action="store_true", help="only list finished workouts from the last 3 days that have no coach note yet (one uid per line); prints nothing if none")
     a = ap.parse_args()
@@ -221,7 +221,7 @@ def main():
     if a.daily:
         now = local_now()
         today = now.date()
-        if 6 <= now.hour < 14 and not any(c["key"] == f"daily:{today}" for c in data.get("coach", [])):
+        if 9 <= now.hour < 14 and not any(c["key"] == f"daily:{today}" for c in data.get("coach", [])):
             print((today - dt.timedelta(days=1)).isoformat())
         return
     if a.day:
