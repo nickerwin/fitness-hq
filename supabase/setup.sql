@@ -104,7 +104,7 @@ end $$;
 revoke all on function public.fhq_coach_read(text, timestamptz) from public;
 grant execute on function public.fhq_coach_read(text, timestamptz) to anon, authenticated;
 
--- 4) Coach notes: the coach key can also write post-workout notes, next-session weights and
+-- 4) Coach notes: the coach key can also write post-workout notes, morning recaps, next-session weights and
 --    new calorie targets. It can only write records of type 'coach', never your logs.
 create or replace function public.fhq_coach_write(token text, key text, data jsonb)
 returns text language plpgsql security definer set search_path = public as $$
@@ -116,8 +116,8 @@ begin
   end if;
   k := fhq_coach_write.key;
   d := fhq_coach_write.data;
-  if k is null or length(k) > 200 or not (k like 'override:%' or k like 'summary:%' or k = 'targets') then
-    raise exception 'Coach can only write override:*, summary:* or targets';
+  if k is null or length(k) > 200 or not (k like 'override:%' or k like 'summary:%' or k like 'daily:%' or k = 'targets') then
+    raise exception 'Coach can only write override:*, summary:*, daily:* or targets';
   end if;
   if pg_column_size(d) > 20000 then
     raise exception 'Coach note too large';
