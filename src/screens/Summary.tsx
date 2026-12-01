@@ -26,11 +26,17 @@ export default function Summary() {
   const entries = useLiveQuery(() => db.food.where('date').equals(today).toArray(), [today]) ?? []
   const measures = useLiveQuery(() => db.measurements.where('date').aboveOrEqual(addDays(today, -30)).sortBy('date'), [today]) ?? []
   const week = usePlannedWeek(mondayOf(today))
-  // The latest post-workout note from the coach, shown for 3 days.
-  const coachNote = useLiveQuery(
-    async () => (await db.coach.toArray()).filter((c) => c.key.startsWith('summary:') && c.setAt >= new Date(Date.now() - 3 * 86400000).toISOString()).sort((a, b) => b.setAt.localeCompare(a.setAt))[0],
-    [],
-  )
+  // One coach card at a time: today's post-workout note, else this morning's recap of yesterday,
+  // else the latest post-workout note from the last 3 days.
+  const coachNote = useLiveQuery(async () => {
+    const notes = await db.coach.toArray()
+    const todayUids = new Set((await db.sessions.where('date').equals(today).toArray()).map((s) => s.uid))
+    const workout = notes.filter((c) => c.key.startsWith('summary:') && todayUids.has(c.sessionUid ?? c.key.slice(8)))
+    if (workout.length) return workout.sort((a, b) => b.setAt.localeCompare(a.setAt))[0]
+    const daily = notes.find((c) => c.key === `daily:${today}`)
+    if (daily) return daily
+    return notes.filter((c) => c.key.startsWith('summary:') && c.setAt >= new Date(Date.now() - 3 * 86400000).toISOString()).sort((a, b) => b.setAt.localeCompare(a.setAt))[0]
+  }, [today])
   const plannedToday = week.days[isoWeekday(today) - 1]
 
   if (!program) return null

@@ -1,6 +1,11 @@
-# Coach playbook: post-workout review
+# Coach playbook: post-workout review and morning recap
 
-Claude runs this after Nick finishes a workout, using an hourly check from 7 AM to 10 PM Central.
+Claude runs an hourly check from 7 AM to 10 PM Central. Each run does two things, in this order:
+
+1. **Morning recap** (once a day, first run after 6 AM): see "Morning recap" at the end.
+2. **Post-workout review** of any newly finished workout: steps 1 to 5 below.
+
+The Summary screen shows one coach card at a time. Today's post-workout note wins. Before that, today's morning recap shows. With neither, the latest post-workout note from the last 3 days shows.
 
 ## 1. Look for new workouts
 
@@ -56,3 +61,22 @@ Send a lock-screen notification. This is a short version of the note (one or two
 Post the same note in the project thread, along with any changes made: overrides, targets and PRs. Keep it skimmable. Never invent data that isn't in the pull.
 
 Credentials live in `/mnt/project-files/coach/access.json`. The coach key can read everything but can only write coach records.
+
+## Morning recap
+
+```bash
+python3 scripts/coach_pull.py --daily
+```
+
+This prints yesterday's date when today's recap is due (6 AM to 2 PM Central, not written yet). **If it prints nothing, skip this part.** Otherwise:
+
+1. `python3 scripts/coach_pull.py --day <that date>` for everything logged that day: each food entry, the workout sets and notes, weight and steps. Use `--days 14` for trend context.
+2. Write 60 to 150 words of markdown covering both halves of the day:
+   - **Food:** calories and protein against targets, what the meals were and what to change today (a specific swap or add, ideally a plan recipe). If little or nothing was logged, say so plainly and don't guess at what was eaten.
+   - **Workout:** a short take on the session, or a rest-day line. If a post-workout note already covered it, don't repeat it; give a one-line takeaway.
+   - End with **Today:** the one or two things that matter most today (the planned session, a protein target, steps).
+3. `python3 scripts/coach_write.py daily --for <that date> --title "<Weekday>: <short verdict>" --body-file recap.md`
+4. `python3 scripts/coach_push.py --title "Coach: yesterday" --body "<one-line verdict + today's focus>" --url "#/"`
+5. Post the recap in the project thread.
+
+Order doesn't matter for the card: the app always puts today's post-workout note above the recap.

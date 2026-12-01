@@ -165,7 +165,10 @@ export default function Workout() {
     })
 
   const finish = async () => {
-    save({ status: 'done', finishedAt: new Date().toISOString() })
+    // Cardio with time or distance filled in counts as done, even if its check wasn't tapped.
+    const c = s.cardio
+    const cardio = c && !c.done && (c.minutes != null || c.distance != null) ? { ...c, done: true } : c
+    save({ status: 'done', finishedAt: new Date().toISOString(), cardio })
     setRest(null)
     setConfirmFinish(false)
   }

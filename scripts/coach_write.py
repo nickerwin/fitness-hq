@@ -7,6 +7,9 @@
   # Post-workout note, shown on the finished workout and on Summary
   python3 scripts/coach_write.py summary --session <uid> --title "Lower A: solid start" --body-file note.md
 
+  # Morning recap of yesterday, shown on today's Summary until today's workout gets its own note
+  python3 scripts/coach_write.py daily --for 2026-11-30 --title "Monday: on plan" --body-file recap.md
+
   # New daily targets (applied on his next sync, unless he changed targets by hand since)
   python3 scripts/coach_write.py targets --kcal 2400 --protein 180 --carbs 251 --fat 75 --note "2-week rule: -150 kcal"
 
@@ -56,6 +59,10 @@ def main():
     s.add_argument("--session", required=True, help="session uid")
     s.add_argument("--title", required=True)
     s.add_argument("--body-file", required=True, help="markdown: paragraphs, '- ' bullets, **bold**")
+    y = sub.add_parser("daily")
+    y.add_argument("--for", dest="for_date", required=True, help="the day being recapped (YYYY-MM-DD); shows the day after")
+    y.add_argument("--title", required=True)
+    y.add_argument("--body-file", required=True)
     t = sub.add_parser("targets")
     for k in ("kcal", "protein", "carbs", "fat"):
         t.add_argument(f"--{k}", type=int, required=k == "kcal")
@@ -73,6 +80,11 @@ def main():
         with open(a.body_file) as f:
             body = f.read().strip()
         write(url, key, tok, f"summary:{a.session}", {"setAt": now, "sessionUid": a.session, "title": a.title, "body": body})
+    elif a.cmd == "daily":
+        with open(a.body_file) as f:
+            body = f.read().strip()
+        show = (dt.date.fromisoformat(a.for_date) + dt.timedelta(days=1)).isoformat()
+        write(url, key, tok, f"daily:{show}", {"setAt": now, "forDate": a.for_date, "title": a.title, "body": body})
     elif a.cmd == "targets":
         data = {"setAt": now, "note": a.note}
         for k in ("kcal", "protein", "carbs", "fat"):

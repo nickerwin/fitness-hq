@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from 'react'
 import type { CoachRecord } from '../types'
+import { parseYmd } from '../lib/dates'
 
 /** Tiny formatter for coach notes: paragraphs, "- " bullets and **bold**. */
 function inline(text: string): ReactNode[] {
@@ -29,8 +30,8 @@ export function CoachCard({ rec, style }: { rec: CoachRecord; style?: React.CSSP
   return (
     <div className="card coach-card" style={style}>
       <div className="card-head" style={{ color: 'var(--blue)' }}>
-        Coach
-        <span className="when">{new Date(rec.setAt).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</span>
+        {rec.forDate ? 'Coach · Yesterday' : 'Coach'}
+        <span className="when">{(rec.forDate ? parseYmd(rec.forDate) : new Date(rec.setAt)).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</span>
       </div>
       {rec.title && <div style={{ fontWeight: 600, marginTop: 6 }}>{rec.title}</div>}
       {rec.body && <CoachBody body={rec.body} />}
