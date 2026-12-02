@@ -287,7 +287,7 @@ function AddFood({ date, slot, onClose, onDone }: { date: string; slot: Slot | '
             <Section title="Recent">
               <div className="list">
                 {recent.map((e) => (
-                  <Row key={e.id} chevron={false} onClick={() => add(e.name, e, e.servings)} trail={<IconPlus size={18} color="var(--blue)" />}>
+                  <Row key={e.id} chevron={false} onClick={() => add(e.name, { kcal: e.kcal, protein: e.protein, carbs: e.carbs, fat: e.fat }, e.servings)} trail={<IconPlus size={18} color="var(--blue)" />}>
                     <div style={{ fontSize: 16 }}>{e.name}</div>
                     <div className="sub num">{Math.round(e.kcal * e.servings)} kcal · {Math.round(e.protein * e.servings)}g protein</div>
                   </Row>
