@@ -7,7 +7,7 @@ import { Bar, LargeTitle, NavBar, Ring, Row, Section, Segmented, Sheet, useToast
 import { IconCheck, IconClock, IconPlus, IconTrash } from '../components/icons'
 import { RECIPE_BY_ID, RECIPES, SLOT_LABEL, SLOTS } from '../data/recipes'
 import { addDays, fmtDate, isoWeekday, mondayOf, WEEKDAY_LONG, WEEKDAY_SHORT, ymd } from '../lib/dates'
-import { AISLE_ORDER, DEFAULT_HOUSEHOLD, batchRuns, batchServings, dayPlanMacros, entryMacros, fmtQty, fmtUse, groceryFor, groceryTotals, isLeftover, money, runAt, sumMacros, weekOrBase, type BatchRun, type GroceryLine, type Household } from '../lib/nutrition'
+import { AISLE_ORDER, DEFAULT_HOUSEHOLD, HEART_GOALS, batchRuns, dayPlanHeart, batchServings, dayPlanMacros, entryMacros, fmtQty, fmtUse, groceryFor, groceryTotals, isLeftover, money, runAt, sumMacros, weekOrBase, type BatchRun, type GroceryLine, type Household } from '../lib/nutrition'
 import type { FoodEntry, Macros, Recipe, Slot } from '../types'
 
 type Tab = 'today' | 'plan' | 'grocery' | 'recipes'
@@ -329,6 +329,25 @@ function WeekNav({ weekStart, setWeekStart }: { weekStart: string; setWeekStart:
   )
 }
 
+/** Fiber, saturated fat and sodium against the heart-health goals. */
+function HeartRow({ fiber, satFat, sodium, goals = HEART_GOALS }: { fiber: number; satFat: number; sodium: number; goals?: typeof HEART_GOALS }) {
+  const ok = 'var(--nutri)'
+  const warn = '#ff9500'
+  return (
+    <div className="row footnote num" style={{ gap: 14, padding: '0 4px 10px', flexWrap: 'wrap' }}>
+      <span>
+        Fiber <b style={{ color: fiber >= goals.fiber ? ok : warn }}>{fiber}g</b> / {goals.fiber}+
+      </span>
+      <span>
+        Sat fat <b style={{ color: satFat <= goals.satFat ? ok : warn }}>{satFat}g</b> / ≤{goals.satFat}
+      </span>
+      <span>
+        Sodium <b style={{ color: sodium <= goals.sodium ? ok : warn }}>{sodium.toLocaleString()}mg</b> / ≤{goals.sodium.toLocaleString()}
+      </span>
+    </div>
+  )
+}
+
 const SHORT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 function runText(run: BatchRun): string {
@@ -355,6 +374,7 @@ function PlanWeek() {
   const household = useHousehold()
   const day = week.days[dayIdx]
   const totals = dayPlanMacros(day)
+  const heart = dayPlanHeart(day)
   const dateOf = (i: number) => addDays(weekStart, i)
   const cooks = batchRuns(week, household).filter((r) => r.cookDay === dayIdx)
 
@@ -387,6 +407,7 @@ function PlanWeek() {
           {totals.kcal.toLocaleString()} kcal · {totals.protein}g protein
         </span>
       </div>
+      <HeartRow fiber={heart.fiber} satFat={heart.satFat} sodium={heart.sodium} />
       {cooks.length > 0 && (
         <div className="card" style={{ borderLeft: '4px solid var(--nutri)' }}>
           <div className="eyebrow" style={{ color: 'var(--nutri)' }}>Cook night</div>
@@ -565,7 +586,7 @@ function Grocery() {
         </button>
       )}
       <p className="footnote" style={{ padding: '12px 4px' }}>
-        Built from this week's plan, including your swaps, rounded up to the packages stores actually sell. Prices are estimates for Kroger/Walmart in the Nashville area, store brand. Rice, oats and pasta are listed dry. Look for "certified gluten-free" on oats, pasta, sauces, seasonings and protein powder.
+        Built from this week's plan, including your swaps, rounded up to the packages stores actually sell. Prices are estimates for Kroger/Walmart in the Nashville area, store brand. Rice, oats and pasta are listed dry. Look for "certified gluten-free" on oats, pasta, sauces and protein powder, and "no salt added" on beans and marinara.
       </p>
       {editing && <HouseholdSheet onClose={() => setEditing(false)} />}
     </>
@@ -679,6 +700,13 @@ export function RecipeDetail() {
             ))}
           </div>
         </div>
+        {r.fiber != null && (
+          <div style={{ marginTop: 8 }}>
+            <p className="footnote num" style={{ padding: '0 4px' }}>
+              Fiber {r.fiber}g · Sat fat {Math.round(r.satFat ?? 0)}g · Sodium {(r.sodium ?? 0).toLocaleString()}mg
+            </p>
+          </div>
+        )}
         <div className="section-title">
           <h2>Ingredients</h2>
         </div>
@@ -743,7 +771,7 @@ export function RecipeDetail() {
         >
           Log to Today
         </button>
-        <p className="footnote" style={{ padding: '12px 4px' }}>Macros are estimates for your portion, calculated from standard nutrition data for each ingredient.</p>
+        <p className="footnote" style={{ padding: '12px 4px' }}>Macros are estimates for your portion, calculated from standard nutrition data for each ingredient. Fiber, saturated fat and sodium leave out salt you add. Daily goals (35g+ fiber, ≤20g saturated fat, ≤2,000mg sodium) follow your December bloodwork and blood pressure.</p>
       </div>
       {toast}
     </>

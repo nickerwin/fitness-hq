@@ -32,6 +32,16 @@ export function dayPlanMacros(day: Record<Slot, string>): Macros {
   return sumMacros(SLOTS.map((s) => RECIPE_BY_ID[day[s]]).filter(Boolean))
 }
 
+/** Heart-health estimates for a planned day: fiber (g), saturated fat (g), sodium (mg, before added salt). */
+export function dayPlanHeart(day: Record<Slot, string>): { fiber: number; satFat: number; sodium: number } {
+  const rs = SLOTS.map((s) => RECIPE_BY_ID[day[s]]).filter(Boolean)
+  const sum = (k: 'fiber' | 'satFat' | 'sodium') => rs.reduce((a, r) => a + (r[k] ?? 0), 0)
+  return { fiber: Math.round(sum('fiber')), satFat: Math.round(sum('satFat')), sodium: Math.round(sum('sodium') / 10) * 10 }
+}
+
+/** Daily goals from Nick's Dec 2026 lipid panel and BP (see the doctor's plan). */
+export const HEART_GOALS = { fiber: 35, satFat: 20, sodium: 2000 }
+
 // ---------- Household ----------
 
 export interface Household {

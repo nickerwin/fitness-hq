@@ -13,7 +13,7 @@ export async function resolve(spec, ctx, next) {
 }`),
 )
 
-const { BASE_WEEK } = await import('../src/data/recipes.ts')
+const { BASE_WEEK, RECIPE_BY_ID } = await import('../src/data/recipes.ts')
 const n = await import('../src/lib/nutrition.ts')
 
 const portion = Number(process.argv[2] ?? 0.65)
@@ -27,7 +27,8 @@ let tot = { kcal: 0, protein: 0, carbs: 0, fat: 0 }
 for (let d = 0; d < 7; d++) {
   const m = n.dayPlanMacros(BASE_WEEK[d])
   for (const k in tot) tot[k] += m[k]
-  console.log(D[d], m.kcal, 'kcal', m.protein + 'P', m.carbs + 'C', m.fat + 'F')
+  const hx = ['fiber', 'satFat', 'sodium'].map((k) => Math.round(Object.values(BASE_WEEK[d]).reduce((a, id) => a + (RECIPE_BY_ID[id][k] ?? 0), 0)))
+  console.log(D[d], m.kcal, 'kcal', m.protein + 'P', m.carbs + 'C', m.fat + 'F', '| fiber', hx[0], 'satFat', hx[1], 'sodium', hx[2])
 }
 console.log('avg', Object.fromEntries(Object.entries(tot).map(([k, v]) => [k, Math.round(v / 7)])))
 const lines = n.groceryFor(week, undefined, h)

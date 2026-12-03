@@ -212,6 +212,10 @@ export interface Recipe extends Macros {
   ingredients: Ingredient[]
   steps: string[]
   tags?: string[]
+  /** Heart-health estimates for one portion: fiber (g), saturated fat (g), sodium (mg, before added salt). */
+  fiber?: number
+  satFat?: number
+  sodium?: number
 }
 
 /** A planned week: weekStart (Monday YYYY-MM-DD) -> 7 days x 4 slots of recipe ids */
