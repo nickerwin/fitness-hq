@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, DEFAULT_SETTINGS } from './db'
 import type { Settings, StoredProgram } from './types'
-import { DEFAULT_HOUSEHOLD, type Household } from './lib/nutrition'
+import { resolveHousehold, type Household } from './lib/nutrition'
 
 export function useSettings(): Settings {
   return useLiveQuery(() => db.settings.get('settings'), []) ?? DEFAULT_SETTINGS
@@ -19,5 +19,5 @@ export async function saveSettings(patch: Partial<Settings>) {
 
 /** Who the meal plan feeds and the grocery budget, with defaults filled in. */
 export function useHousehold(): Household {
-  return { ...DEFAULT_HOUSEHOLD, ...useSettings().household }
+  return resolveHousehold(useSettings().household)
 }

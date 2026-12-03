@@ -259,7 +259,11 @@ export interface Settings extends SyncFields {
     partner: boolean
     portion: number
     partnerSnacks: boolean
+    /** She eats weekday lunches from the batches too. */
+    partnerLunches?: boolean
     budget: number
+    /** True once Nick picked her portion himself (otherwise the app default applies). */
+    portionSet?: boolean
   }
 }
 
