@@ -7,7 +7,7 @@ import { Bar, LargeTitle, NavBar, Ring, Row, Section, Segmented, Sheet, useToast
 import { IconCheck, IconClock, IconPlus, IconTrash } from '../components/icons'
 import { RECIPE_BY_ID, RECIPES, SLOT_LABEL, SLOTS } from '../data/recipes'
 import { addDays, fmtDate, isoWeekday, mondayOf, WEEKDAY_LONG, WEEKDAY_SHORT, ymd } from '../lib/dates'
-import { AISLE_ORDER, batchServings, dayPlanMacros, entryMacros, fmtQty, fmtUse, groceryFor, groceryTotals, isLeftover, money, sumMacros, weekOrBase, type GroceryLine, type Household } from '../lib/nutrition'
+import { AISLE_ORDER, DEFAULT_HOUSEHOLD, HEART_GOALS, batchRuns, dayPlanHeart, batchServings, dayPlanMacros, entryMacros, fmtQty, fmtUse, groceryFor, groceryTotals, isLeftover, money, runAt, sumMacros, weekOrBase, type BatchRun, type GroceryLine, type Household } from '../lib/nutrition'
 import type { FoodEntry, Macros, Recipe, Slot } from '../types'
 
 type Tab = 'today' | 'plan' | 'grocery' | 'recipes'
@@ -117,6 +117,7 @@ export function MacroCard({ eaten, targets, compact }: { eaten: Macros; targets:
 
 function TodayLog() {
   const settings = useSettings()
+  const household = useHousehold()
   const [date, setDate] = useState(ymd())
   const entries = useLiveQuery(() => db.food.where('date').equals(date).toArray(), [date]) ?? []
   const week = usePlannedWeek(mondayOf(date))
@@ -152,7 +153,7 @@ function TodayLog() {
               {rec && !ateIt && (
                 <div className="meal-slot">
                   <Link to={`/recipe/${rec.id}`} className="grow" style={{ color: 'inherit', flex: 1, minWidth: 0 }}>
-                    <div className="slot" style={{ color: 'var(--text-2)' }}>Planned{slot === 'meal1' && isLeftover(week, isoWeekday(date) - 1) ? ' · leftovers' : ''}</div>
+                    <div className="slot" style={{ color: 'var(--text-2)' }}>Planned{isLeftover(week, isoWeekday(date) - 1, slot, household) ? ' · from the batch' : ''}</div>
                     <div className="name">{rec.name}</div>
                     <div className="mac num">
                       {rec.kcal} kcal · {rec.protein}P · {rec.carbs}C · {rec.fat}F
@@ -328,15 +329,54 @@ function WeekNav({ weekStart, setWeekStart }: { weekStart: string; setWeekStart:
   )
 }
 
+/** Fiber, saturated fat and sodium against the heart-health goals. */
+function HeartRow({ fiber, satFat, sodium, goals = HEART_GOALS }: { fiber: number; satFat: number; sodium: number; goals?: typeof HEART_GOALS }) {
+  const ok = 'var(--nutri)'
+  const warn = '#ff9500'
+  return (
+    <div className="row footnote num" style={{ gap: 14, padding: '0 4px 10px', flexWrap: 'wrap' }}>
+      <span>
+        Fiber <b style={{ color: fiber >= goals.fiber ? ok : warn }}>{fiber}g</b> / {goals.fiber}+
+      </span>
+      <span>
+        Sat fat <b style={{ color: satFat <= goals.satFat ? ok : warn }}>{satFat}g</b> / ≤{goals.satFat}
+      </span>
+      <span>
+        Sodium <b style={{ color: sodium <= goals.sodium ? ok : warn }}>{sodium.toLocaleString()}mg</b> / ≤{goals.sodium.toLocaleString()}
+      </span>
+    </div>
+  )
+}
+
+const SHORT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+
+function runText(run: BatchRun): string {
+  const n = run.days.length
+  const span = `${SHORT_DAYS[run.days[0]]}–${SHORT_DAYS[run.days[n - 1]]}`
+  const who = run.slot === 'meal2' ? (n > 1 ? `${n} dinners` : 'dinner') : n > 1 ? `${n} lunches` : 'lunch'
+  return `${who} (${span}) · ${fmtQty(run.servings)}× your portion`
+}
+
+function slotNote(run: BatchRun | undefined, dayIdx: number): string {
+  if (!run || run.days.length < 2) return ''
+  const k = run.days.indexOf(dayIdx) + 1
+  const n = run.days.length
+  if (run.cookDay === dayIdx) return ` · Cook tonight, ${n} nights`
+  return ` · From ${WEEKDAY_LONG[run.cookDay]}'s batch (${k} of ${n})`
+}
+
 function PlanWeek() {
   const [weekStart, setWeekStart] = useState(mondayOf(ymd()))
   const week = usePlannedWeek(weekStart)
   const [dayIdx, setDayIdx] = useState(isoWeekday(ymd()) - 1)
   const [swap, setSwap] = useState<Slot | null>(null)
   const isCustom = !!useLiveQuery(() => db.weeks.get(weekStart), [weekStart])
+  const household = useHousehold()
   const day = week.days[dayIdx]
   const totals = dayPlanMacros(day)
+  const heart = dayPlanHeart(day)
   const dateOf = (i: number) => addDays(weekStart, i)
+  const cooks = batchRuns(week, household).filter((r) => r.cookDay === dayIdx)
 
   const setSlot = async (slot: Slot, recipeId: string) => {
     const days = week.days.map((d) => ({ ...d }))
@@ -367,6 +407,19 @@ function PlanWeek() {
           {totals.kcal.toLocaleString()} kcal · {totals.protein}g protein
         </span>
       </div>
+      <HeartRow fiber={heart.fiber} satFat={heart.satFat} sodium={heart.sodium} />
+      {cooks.length > 0 && (
+        <div className="card" style={{ borderLeft: '4px solid var(--nutri)' }}>
+          <div className="eyebrow" style={{ color: 'var(--nutri)' }}>Cook night</div>
+          {cooks.map((c) => (
+            <Link key={c.recipeId + c.slot} to={`/recipe/${c.recipeId}`} style={{ display: 'block', color: 'inherit', marginTop: 6 }}>
+              <b>{RECIPE_BY_ID[c.recipeId].name}</b>
+              <div className="footnote">{runText(c)}</div>
+            </Link>
+          ))}
+          <p className="footnote" style={{ marginTop: 8 }}>Portion everything into containers tonight so each meal is grab-and-go and nothing gets overeaten early.</p>
+        </div>
+      )}
       <div className="list">
         {SLOTS.map((slot) => {
           const r = RECIPE_BY_ID[day[slot]]
@@ -375,8 +428,7 @@ function PlanWeek() {
               <Link to={`/recipe/${r.id}`} style={{ color: 'inherit', flex: 1, minWidth: 0 }}>
                 <div className="slot">
                   {SLOT_LABEL[slot]}
-                  {slot === 'meal1' && isLeftover(week, dayIdx) && ` · Leftovers from ${WEEKDAY_LONG[(dayIdx + 6) % 7]}`}
-                  {slot === 'meal2' && r.tags?.includes('leftovers') && ' · Batch, covers tomorrow\'s lunch'}
+                  {slotNote(runAt(week, household, dayIdx, slot), dayIdx)}
                 </div>
                 <div className="name">{r.name}</div>
                 <div className="mac num">
@@ -392,7 +444,7 @@ function PlanWeek() {
       </div>
       <p className="footnote" style={{ padding: '8px 4px' }}>
         {isCustom ? 'This week has custom swaps. ' : 'This week uses the base 7-day rotation. '}
-        Weeknight dinners are cooked as a batch that covers lunch the next day for both of you. If you swap a dinner, swap the next day's Meal 1 to match. Swaps only change this week.
+        Two cook nights a week (Sunday and Wednesday), each making a dinner batch for both of you and a lunch batch for you. To swap a batch, swap every day it covers. Swaps only change this week.
       </p>
       {isCustom && (
         <button className="btn secondary" onClick={() => db.weeks.delete(weekStart)}>
@@ -465,6 +517,7 @@ function Grocery() {
                           Plan uses {fmtUse(l)}
                           {l.notes.length > 0 ? ` · ${l.notes.join(' · ')}` : ''}
                         </div>
+                        {l.freeze && <div className="footnote" style={{ color: 'var(--blue)' }}>❄︎ {l.freeze}</div>}
                       </div>
                       <div className="g-qty num">
                         <b style={{ color: 'var(--text)' }}>{l.buy ?? `${fmtQty(l.qty)} ${l.unit}`}</b>
@@ -509,7 +562,7 @@ function Grocery() {
         </p>
         <button className="row navbtn" style={{ padding: 0, marginTop: 6, fontSize: 15, gap: 4 }} onClick={() => setEditing(true)}>
           {household.partner
-            ? `Feeds you + your fiancée (${portionLabel(household.portion)} portions${household.partnerSnacks ? ', snacks too' : ' on meals'})`
+            ? `Feeds you + your fiancée (${portionLabel(household.portion)} portions at dinner${household.partnerLunches ? ' and lunch' : ''}${household.partnerSnacks ? ', snacks too' : ''})`
             : 'Feeds just you'}{' '}
           · Change
         </button>
@@ -533,7 +586,7 @@ function Grocery() {
         </button>
       )}
       <p className="footnote" style={{ padding: '12px 4px' }}>
-        Built from this week's plan, including your swaps, rounded up to the packages stores actually sell. Prices are estimates for Kroger/Walmart in the Nashville area, store brand. Rice, oats and pasta are listed dry. Look for "certified gluten-free" on oats, pasta, sauces, seasonings and protein powder.
+        Built from this week's plan, including your swaps, rounded up to the packages stores actually sell. Prices are estimates for Kroger/Walmart in the Nashville area, store brand. Rice, oats and pasta are listed dry. Look for "certified gluten-free" on oats, pasta, sauces and protein powder, and "no salt added" on beans and marinara.
       </p>
       {editing && <HouseholdSheet onClose={() => setEditing(false)} />}
     </>
@@ -542,7 +595,7 @@ function Grocery() {
 
 const PORTIONS: { value: string; label: string }[] = [
   { value: '0.5', label: '½' },
-  { value: '0.67', label: '⅔' },
+  { value: '0.65', label: '⅔' },
   { value: '0.75', label: '¾' },
   { value: '1', label: 'Same' },
 ]
@@ -551,13 +604,17 @@ const portionLabel = (p: number) => (p >= 1 ? 'same-size' : `${PORTIONS.find((x)
 function HouseholdSheet({ onClose }: { onClose: () => void }) {
   const h = useHousehold()
   const [budget, setBudget] = useState(String(h.budget))
-  const save = (patch: Partial<Household>) => saveSettings({ household: { ...h, ...patch } })
+  const save = (patch: Partial<Household> & { portionSet?: boolean }) => saveSettings({ household: { ...h, portionSet: h.portion !== DEFAULT_HOUSEHOLD.portion, ...patch } })
   return (
     <Sheet title="Household" onClose={onClose} action={<button className="navbtn bold" onClick={async () => { await save({ budget: Number(budget) || h.budget }); onClose() }}>Done</button>}>
       <div className="list">
         <div className="field">
           <label>Fiancée eats from the plan</label>
           <input type="checkbox" checked={h.partner} onChange={(e) => save({ partner: e.target.checked })} style={{ width: 24, height: 24 }} />
+        </div>
+        <div className="field">
+          <label>Her weekday lunches too</label>
+          <input type="checkbox" disabled={!h.partner} checked={h.partnerLunches} onChange={(e) => save({ partnerLunches: e.target.checked })} style={{ width: 24, height: 24 }} />
         </div>
         <div className="field">
           <label>Her snacks too</label>
@@ -570,11 +627,11 @@ function HouseholdSheet({ onClose }: { onClose: () => void }) {
       </div>
       {h.partner && (
         <Section title="Her portion vs yours">
-          <Segmented value={PORTIONS.find((x) => Math.abs(+x.value - h.portion) < 0.02)?.value ?? '0.75'} onChange={(v) => save({ portion: Number(v) })} options={PORTIONS} />
+          <Segmented value={PORTIONS.find((x) => Math.abs(+x.value - h.portion) < 0.02)?.value ?? '0.65'} onChange={(v) => save({ portion: Number(v), portionSet: true })} options={PORTIONS} />
         </Section>
       )}
       <p className="footnote" style={{ padding: '8px 4px' }}>
-        Recipes and macros stay sized for you. Her portion scales the grocery list and the batch amounts on each recipe. ¾ means about 650–700 kcal per meal for her.
+        Recipes and macros stay sized for you. Her portion scales the grocery list and the batch amounts on each recipe. ⅔ means about 450–500 kcal per dinner for her. She has the weekend breakfasts with you; weekday lunches are yours unless you turn them on.
       </p>
     </Sheet>
   )
@@ -604,12 +661,13 @@ export function RecipeDetail() {
   const { id } = useParams()
   const r = RECIPE_BY_ID[id ?? '']
   const household = useHousehold()
+  const week = usePlannedWeek(mondayOf(ymd()))
   const [mode, setMode] = useState<'mine' | 'batch'>('mine')
   const [toast, show] = useToast()
   const [have, setHave] = useState<Set<number>>(new Set())
   if (!r) return <NavBar title="Not found" />
-  const batch = batchServings(r.id, household)
-  const leftovers = r.tags?.includes('leftovers')
+  const batch = batchServings(r.id, household, week)
+  const run = batchRuns(week, household).find((x) => x.recipeId === r.id)
   const servings = mode === 'batch' ? batch : 1
   return (
     <>
@@ -642,6 +700,13 @@ export function RecipeDetail() {
             ))}
           </div>
         </div>
+        {r.fiber != null && (
+          <div style={{ marginTop: 8 }}>
+            <p className="footnote num" style={{ padding: '0 4px' }}>
+              Fiber {r.fiber}g · Sat fat {Math.round(r.satFat ?? 0)}g · Sodium {(r.sodium ?? 0).toLocaleString()}mg
+            </p>
+          </div>
+        )}
         <div className="section-title">
           <h2>Ingredients</h2>
         </div>
@@ -652,13 +717,13 @@ export function RecipeDetail() {
               onChange={setMode}
               options={[
                 { value: 'mine', label: 'Your portion' },
-                { value: 'batch', label: leftovers ? 'Cook batch (2 nights)' : 'Cook for both' },
+                { value: 'batch', label: run && run.days.length > 1 ? 'Cook batch' : 'Cook for both' },
               ]}
             />
             {mode === 'batch' && (
               <p className="footnote" style={{ padding: '0 4px 8px' }}>
-                {leftovers
-                  ? `Dinner tonight and lunch tomorrow for both of you: ${fmtQty(batch)}× your portion.`
+                {run
+                  ? `This week's batch: ${runText(run)}.`
                   : `Dinner for both of you: ${fmtQty(batch)}× your portion.`}{' '}
                 Macros above stay per your portion.
               </p>
@@ -706,7 +771,7 @@ export function RecipeDetail() {
         >
           Log to Today
         </button>
-        <p className="footnote" style={{ padding: '12px 4px' }}>Macros are estimates for your portion, calculated from standard nutrition data for each ingredient.</p>
+        <p className="footnote" style={{ padding: '12px 4px' }}>Macros are estimates for your portion, calculated from standard nutrition data for each ingredient. Fiber, saturated fat and sodium leave out salt you add. Daily goals (35g+ fiber, ≤20g saturated fat, ≤2,000mg sodium) follow your December bloodwork and blood pressure.</p>
       </div>
       {toast}
     </>

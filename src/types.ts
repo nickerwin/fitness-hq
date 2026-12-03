@@ -212,6 +212,10 @@ export interface Recipe extends Macros {
   ingredients: Ingredient[]
   steps: string[]
   tags?: string[]
+  /** Heart-health estimates for one portion: fiber (g), saturated fat (g), sodium (mg, before added salt). */
+  fiber?: number
+  satFat?: number
+  sodium?: number
 }
 
 /** A planned week: weekStart (Monday YYYY-MM-DD) -> 7 days x 4 slots of recipe ids */
@@ -259,7 +263,11 @@ export interface Settings extends SyncFields {
     partner: boolean
     portion: number
     partnerSnacks: boolean
+    /** She eats weekday lunches from the batches too. */
+    partnerLunches?: boolean
     budget: number
+    /** True once Nick picked her portion himself (otherwise the app default applies). */
+    portionSet?: boolean
   }
 }
 
