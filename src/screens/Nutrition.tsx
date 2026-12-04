@@ -353,7 +353,9 @@ const SHORT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 function runText(run: BatchRun): string {
   const n = run.days.length
   const span = `${SHORT_DAYS[run.days[0]]}–${SHORT_DAYS[run.days[n - 1]]}`
-  const who = run.slot === 'meal2' ? (n > 1 ? `${n} dinners` : 'dinner') : n > 1 ? `${n} lunches` : 'lunch'
+  const who =
+    (run.slot === 'meal2' ? (n > 1 ? `${n} dinners` : 'dinner') : n > 1 ? `${n} lunches` : 'lunch') +
+    (run.lunches ? ` + ${run.lunches > 1 ? `${run.lunches} lunches` : 'a lunch'} after` : '')
   return `${who} (${span}) · ${fmtQty(run.servings)}× your portion`
 }
 
@@ -376,7 +378,7 @@ function PlanWeek() {
   const totals = dayPlanMacros(day)
   const heart = dayPlanHeart(day)
   const dateOf = (i: number) => addDays(weekStart, i)
-  const cooks = batchRuns(week, household).filter((r) => r.cookDay === dayIdx)
+  const cooks = batchRuns(week, household).filter((r) => r.cookDay === dayIdx && !r.fromDinner)
 
   const setSlot = async (slot: Slot, recipeId: string) => {
     const days = week.days.map((d) => ({ ...d }))
@@ -667,7 +669,7 @@ export function RecipeDetail() {
   const [have, setHave] = useState<Set<number>>(new Set())
   if (!r) return <NavBar title="Not found" />
   const batch = batchServings(r.id, household, week)
-  const run = batchRuns(week, household).find((x) => x.recipeId === r.id)
+  const run = batchRuns(week, household).find((x) => x.recipeId === r.id && !x.fromDinner)
   const servings = mode === 'batch' ? batch : 1
   return (
     <>
