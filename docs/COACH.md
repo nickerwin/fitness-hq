@@ -80,3 +80,11 @@ This prints yesterday's date when today's recap is due (9 AM to 2 PM Central, no
 5. Post the recap in the project thread.
 
 Order doesn't matter for the card: the app always puts today's post-workout note above the recap.
+
+## Meal plan changes
+
+When Nick asks to move or swap meals, edit the week directly (needs `fhq_coach_write_week` from setup.sql section 4b):
+
+`python3 scripts/coach_write.py week --start <Monday> --set Fri.meal2=beef-taco-bowl --set Fri.meal1=turkey-meatballs-gf-pasta`
+
+It starts from the week as Nick saved it. If he never changed that week, pass all 7 days with `--days-file`, starting from BASE_WEEK in src/data/recipes.ts. A weekday Meal 1 that repeats the previous night's dinner counts as that dinner's leftovers, not a separate cook night. When moving a batch dinner, also move the lunches or dinners it covers, so the Plan tab's cook nights stay right.
