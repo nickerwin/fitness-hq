@@ -47,7 +47,7 @@ export const HEART_GOALS = { fiber: 35, satFat: 20, sodium: 2000 }
 export interface Household {
   /** Nick's fiancée eats from the plan too. */
   partner: boolean
-  /** Her portion as a share of Nick's (0.65 = about two-thirds). */
+  /** Her share of each shared meal, as a fraction of Nick's portion. Default 1/3 comes from week 1: a 2 lb batch fed both of them for 4 dinners. */
   portion: number
   /** She also has the snacks, not just the meals. */
   partnerSnacks: boolean
@@ -57,7 +57,7 @@ export interface Household {
   budget: number
 }
 
-export const DEFAULT_HOUSEHOLD: Household = { partner: true, portion: 0.65, partnerSnacks: false, partnerLunches: false, budget: 300 }
+export const DEFAULT_HOUSEHOLD: Household = { partner: true, portion: 0.33, partnerSnacks: false, partnerLunches: false, budget: 300 }
 
 /** Fill in defaults. A portion nobody picked by hand (the old 0.75 guess) moves to the current default. */
 export function resolveHousehold(stored?: Partial<Household> & { portionSet?: boolean }): Household {
@@ -85,6 +85,10 @@ export interface BatchRun {
   cookDay: number
   /** Nick-size portions the cook makes. */
   servings: number
+  /** Lunches that are leftovers of a dinner batch: cooked with that dinner, not on their own night. */
+  fromDinner?: boolean
+  /** On a dinner run: how many next-day lunches it also covers. */
+  lunches?: number
 }
 
 const isBatch = (id: string) => !!RECIPE_BY_ID[id]?.tags?.includes('batch')
@@ -109,6 +113,15 @@ export function batchRuns(week: PlannedWeek, h: Household): BatchRun[] {
       }
     }
   }
+  // A lunch run that starts the day after a dinner of the same recipe is that dinner's leftovers.
+  for (const lunch of runs.filter((r) => r.slot === 'meal1')) {
+    const dinner = runs.find((r) => r.slot === 'meal2' && r.recipeId === lunch.recipeId && r.days.includes((lunch.days[0] + 6) % 7))
+    if (!dinner) continue
+    lunch.fromDinner = true
+    lunch.cookDay = dinner.cookDay
+    dinner.servings += lunch.servings
+    dinner.lunches = (dinner.lunches ?? 0) + lunch.days.length
+  }
   return runs
 }
 
@@ -120,7 +133,7 @@ export function runAt(week: PlannedWeek, h: Household, dayIdx: number, slot: Slo
 export function batchServings(recipeId: string, h: Household, week?: PlannedWeek): number {
   const r = RECIPE_BY_ID[recipeId]
   if (!r) return 1
-  const run = week && batchRuns(week, h).find((x) => x.recipeId === r.id)
+  const run = week && batchRuns(week, h).find((x) => x.recipeId === r.id && !x.fromDinner)
   return run ? run.servings : slotServings(r.slot, h)
 }
 
@@ -241,7 +254,7 @@ export function groceryFor(
     if (!line) continue
     const days = [...e.days].sort().map((d) => WEEKDAY_NAMES[d]).join(' and ')
     const amount = e.qty >= line.qty * 0.99 ? 'all of it' : fmtUse({ qty: e.qty, unit: line.unit })
-    line.freeze = `Freeze ${amount} on shopping day for ${days}'s cook; thaw in the fridge the night before`
+    line.freeze = `${amount === 'all of it' ? 'All of it is' : `${amount} is`} for ${days}'s cook: buy it on a top-up trip that day, or freeze it on shopping day and thaw it the night before`
   }
 
   for (const line of map.values()) {

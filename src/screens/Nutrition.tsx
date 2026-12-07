@@ -353,7 +353,9 @@ const SHORT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 function runText(run: BatchRun): string {
   const n = run.days.length
   const span = `${SHORT_DAYS[run.days[0]]}–${SHORT_DAYS[run.days[n - 1]]}`
-  const who = run.slot === 'meal2' ? (n > 1 ? `${n} dinners` : 'dinner') : n > 1 ? `${n} lunches` : 'lunch'
+  const who =
+    (run.slot === 'meal2' ? (n > 1 ? `${n} dinners` : 'dinner') : n > 1 ? `${n} lunches` : 'lunch') +
+    (run.lunches ? ` + ${run.lunches > 1 ? `${run.lunches} lunches` : 'a lunch'} after` : '')
   return `${who} (${span}) · ${fmtQty(run.servings)}× your portion`
 }
 
@@ -376,7 +378,7 @@ function PlanWeek() {
   const totals = dayPlanMacros(day)
   const heart = dayPlanHeart(day)
   const dateOf = (i: number) => addDays(weekStart, i)
-  const cooks = batchRuns(week, household).filter((r) => r.cookDay === dayIdx)
+  const cooks = batchRuns(week, household).filter((r) => r.cookDay === dayIdx && !r.fromDinner)
 
   const setSlot = async (slot: Slot, recipeId: string) => {
     const days = week.days.map((d) => ({ ...d }))
@@ -444,7 +446,7 @@ function PlanWeek() {
       </div>
       <p className="footnote" style={{ padding: '8px 4px' }}>
         {isCustom ? 'This week has custom swaps. ' : 'This week uses the base 7-day rotation. '}
-        Two cook nights a week (Sunday and Wednesday), each making a dinner batch for both of you and a lunch batch for you. To swap a batch, swap every day it covers. Swaps only change this week.
+        One main cook on Sunday (a dinner batch for both of you and a lunch batch for you), plus a small Thursday cook after a top-up shop. To swap a batch, swap every day it covers. Swaps only change this week.
       </p>
       {isCustom && (
         <button className="btn secondary" onClick={() => db.weeks.delete(weekStart)}>
@@ -594,9 +596,9 @@ function Grocery() {
 }
 
 const PORTIONS: { value: string; label: string }[] = [
+  { value: '0.33', label: '⅓' },
   { value: '0.5', label: '½' },
   { value: '0.65', label: '⅔' },
-  { value: '0.75', label: '¾' },
   { value: '1', label: 'Same' },
 ]
 const portionLabel = (p: number) => (p >= 1 ? 'same-size' : `${PORTIONS.find((x) => Math.abs(+x.value - p) < 0.02)?.label ?? `${Math.round(p * 100)}%`}-size`)
@@ -627,11 +629,11 @@ function HouseholdSheet({ onClose }: { onClose: () => void }) {
       </div>
       {h.partner && (
         <Section title="Her portion vs yours">
-          <Segmented value={PORTIONS.find((x) => Math.abs(+x.value - h.portion) < 0.02)?.value ?? '0.65'} onChange={(v) => save({ portion: Number(v), portionSet: true })} options={PORTIONS} />
+          <Segmented value={PORTIONS.find((x) => Math.abs(+x.value - h.portion) < 0.02)?.value ?? '0.33'} onChange={(v) => save({ portion: Number(v), portionSet: true })} options={PORTIONS} />
         </Section>
       )}
       <p className="footnote" style={{ padding: '8px 4px' }}>
-        Recipes and macros stay sized for you. Her portion scales the grocery list and the batch amounts on each recipe. ⅔ means about 450–500 kcal per dinner for her. She has the weekend breakfasts with you; weekday lunches are yours unless you turn them on.
+        Recipes and macros stay sized for you. Her portion scales the grocery list and the batch amounts on each recipe. ⅓ matches week 1, when one 2 lb batch covered 4 dinners for both of you. She has the weekend breakfasts with you; weekday lunches are yours unless you turn them on.
       </p>
     </Sheet>
   )
@@ -667,7 +669,7 @@ export function RecipeDetail() {
   const [have, setHave] = useState<Set<number>>(new Set())
   if (!r) return <NavBar title="Not found" />
   const batch = batchServings(r.id, household, week)
-  const run = batchRuns(week, household).find((x) => x.recipeId === r.id)
+  const run = batchRuns(week, household).find((x) => x.recipeId === r.id && !x.fromDinner)
   const servings = mode === 'batch' ? batch : 1
   return (
     <>

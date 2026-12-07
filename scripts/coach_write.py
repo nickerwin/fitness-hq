@@ -13,11 +13,16 @@
   # New daily targets (applied on his next sync, unless he changed targets by hand since)
   python3 scripts/coach_write.py targets --kcal 2400 --protein 180 --carbs 251 --fat 75 --note "2-week rule: -150 kcal"
 
+  # Change this week's meal plan (starts from the week as Nick has it; needs fhq_coach_write_week)
+  python3 scripts/coach_write.py week --start 2026-11-30 --set Thu.meal2=turkey-meatballs-gf-pasta --set Fri.meal2=beef-taco-bowl
+  python3 scripts/coach_write.py week --start 2026-12-07 --days-file week.json   # 7 x {meal1,snack1,meal2,snack2}
+
   # Remove an override
   python3 scripts/coach_write.py clear --key "override:Smith Machine Back Squat"
 
 Credentials come from --creds (default /mnt/project-files/coach/access.json), as in coach_pull.py.
-The coach key can only write coach records (fhq_coach_write); it cannot touch workouts, food or measurements.
+The coach key can only write coach records (fhq_coach_write) and week meal plans (fhq_coach_write_week);
+it cannot touch workouts, food or measurements.
 """
 import argparse
 import datetime as dt
@@ -28,7 +33,38 @@ import urllib.error
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from coach_pull import load_creds  # noqa: E402
+from coach_pull import fetch_all, latest_by_key, load_creds  # noqa: E402
+
+DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+SLOTS = ["meal1", "snack1", "meal2", "snack2"]
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def recipe_ids():
+    """Recipe ids (current and retired) from src/data/recipes.ts."""
+    import re
+    with open(os.path.join(ROOT, "src/data/recipes.ts")) as f:
+        src = f.read()
+    ids = set(re.findall(r"\br\('([a-z0-9-]+)'", src))
+    ids |= set(re.findall(r"^\s+'([a-z0-9-]+)': '[a-z0-9-]+',", src, re.M))
+    return ids
+
+
+def write_week(url, key, tok, start, days):
+    req = urllib.request.Request(
+        f"{url}/rest/v1/rpc/fhq_coach_write_week",
+        data=json.dumps({"token": tok, "week_start": start, "days": days}).encode(),
+        headers={"apikey": key, "Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            r.read()
+    except urllib.error.HTTPError as e:
+        sys.exit(f"HTTP {e.code}: {e.read().decode()[:300]}")
+    print(f"wrote week {start}")
+    for name, d in zip(DAYS, days):
+        print(f"  {name}: " + " | ".join(d[s] for s in SLOTS))
 
 
 def write(url, key, tok, rec_key, data):
@@ -67,6 +103,10 @@ def main():
     for k in ("kcal", "protein", "carbs", "fat"):
         t.add_argument(f"--{k}", type=int, required=k == "kcal")
     t.add_argument("--note", default="")
+    w = sub.add_parser("week")
+    w.add_argument("--start", required=True, help="Monday of the week (YYYY-MM-DD)")
+    w.add_argument("--set", action="append", default=[], help="Day.slot=recipe-id, e.g. Thu.meal2=beef-taco-bowl")
+    w.add_argument("--days-file", help="JSON list of 7 {meal1,snack1,meal2,snack2}; otherwise starts from Nick's saved week")
     c = sub.add_parser("clear")
     c.add_argument("--key", required=True)
     a = ap.parse_args()
@@ -91,6 +131,27 @@ def main():
             if getattr(a, k) is not None:
                 data[k] = getattr(a, k)
         write(url, key, tok, "targets", data)
+    elif a.cmd == "week":
+        if dt.date.fromisoformat(a.start).isoweekday() != 1:
+            sys.exit("--start must be a Monday")
+        if a.days_file:
+            with open(a.days_file) as f:
+                days = json.load(f)
+        else:
+            weeks = latest_by_key(fetch_all(url, key, tok)).get("weeks", [])
+            cur = next((w for w in weeks if w.get("weekStart") == a.start), None)
+            if not cur:
+                sys.exit(f"Nick has no saved plan for {a.start} (it shows the base rotation). Pass --days-file with all 7 days.")
+            days = [{s: x[s] for s in SLOTS} for x in cur["days"]]
+        for item in a.set:
+            where, rid = item.split("=", 1)
+            day, slot = where.split(".")
+            days[DAYS.index(day[:3].title())][slot] = rid
+        known = recipe_ids()
+        bad = sorted({d[s] for d in days for s in SLOTS} - known)
+        if len(days) != 7 or bad:
+            sys.exit(f"bad week: {len(days)} days; unknown recipes {bad}")
+        write_week(url, key, tok, a.start, days)
     else:
         write(url, key, tok, a.key, None)
 

@@ -131,6 +131,43 @@ end $$;
 revoke all on function public.fhq_coach_write(text, text, jsonb) from public;
 grant execute on function public.fhq_coach_write(text, text, jsonb) to anon, authenticated;
 
+-- 4b) Meal plan: the coach key can rewrite a week's meal plan (the same record the Plan tab's Swap writes).
+--     Only the 'weeks' table, one week at a time, 7 days x 4 slots of recipe ids.
+create or replace function public.fhq_coach_write_week(token text, week_start text, days jsonb)
+returns text language plpgsql security definer set search_path = public as $$
+declare uid uuid; d jsonb;
+begin
+  select t.user_id into uid from public.fhq_coach_tokens t where t.token = fhq_coach_write_week.token;
+  if uid is null then
+    raise exception 'Unknown or revoked coach key';
+  end if;
+  if week_start !~ '^\d{4}-\d{2}-\d{2}$' or extract(isodow from week_start::date) <> 1 then
+    raise exception 'week_start must be a Monday (YYYY-MM-DD)';
+  end if;
+  if jsonb_typeof(days) <> 'array' or jsonb_array_length(days) <> 7 then
+    raise exception 'days must be 7 objects, Monday first';
+  end if;
+  for d in select * from jsonb_array_elements(days) loop
+    if jsonb_typeof(d) <> 'object'
+      or jsonb_typeof(d->'meal1') <> 'string' or jsonb_typeof(d->'snack1') <> 'string'
+      or jsonb_typeof(d->'meal2') <> 'string' or jsonb_typeof(d->'snack2') <> 'string'
+      or (select count(*) from jsonb_object_keys(d)) <> 4 then
+      raise exception 'each day needs exactly meal1, snack1, meal2, snack2 recipe ids';
+    end if;
+  end loop;
+  if pg_column_size(days) > 5000 then
+    raise exception 'Week too large';
+  end if;
+  insert into public.fhq_records as r (user_id, tbl, key, data, deleted, mt)
+  values (uid, 'weeks', week_start, jsonb_build_object('weekStart', week_start, 'days', days), false,
+          (extract(epoch from clock_timestamp()) * 1000)::bigint)
+  on conflict on constraint fhq_records_pkey do update
+    set data = excluded.data, deleted = false, mt = excluded.mt;
+  return 'ok';
+end $$;
+revoke all on function public.fhq_coach_write_week(text, text, jsonb) from public;
+grant execute on function public.fhq_coach_write_week(text, text, jsonb) to anon, authenticated;
+
 -- 5) Lock-screen notifications: the app saves each device's push subscription here, and the coach
 --    key can read them to send post-workout notes.
 create table if not exists public.fhq_push_subs (
