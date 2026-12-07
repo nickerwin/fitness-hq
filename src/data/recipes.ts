@@ -40,17 +40,17 @@ function r(
 // Batch recipes are cooked once and eaten over several days. The plan shows
 // how many portions each cook makes; the recipe's "Cook batch" view lists the
 // amounts. Steps say "the batch" instead of fixed amounts for that reason.
-const BATCH_DINNER = 'One cook covers 3 dinners for both of you. Use the "Cook batch" amounts above.'
+const BATCH_DINNER = 'One cook covers several dinners for both of you (the plan shows how many). Use the "Cook batch" amounts above.'
 const BATCH_LUNCH = 'One cook covers your lunches until the next cook night. Use the "Cook batch" amounts above.'
-const STORE = 'Portion into containers right away: dinners in 2 big containers (one per night after tonight), lunches in single containers. Fridge 4 days max.'
+const STORE = 'Portion into containers right away: one container per dinner night after tonight, lunches in single containers. Eat within 4 days; freeze any container you won\'t reach by then.'
 
 export const RECIPES: Recipe[] = [
   // ================= Batch dinners for two (3 nights) =================
   r('turkey-meatballs-gf-pasta', 'Turkey Meatballs & Red Lentil Pasta', 'meal2', 35,
     [
-      i('turkey', 6.5),
+      i('turkey', 6),
       i('pasta', 3, 'dry'),
-      i('marinara', 0.55),
+      i('marinara', 0.5),
       i('spinach', 1.4),
       i('parmesan', 1),
       i('eggs', 0.2, 'binder'),
@@ -70,7 +70,7 @@ export const RECIPES: Recipe[] = [
 
   r('korean-chicken-bowl', 'Korean Chicken & Broccoli Rice Bowl', 'meal2', 25,
     [
-      i('chicken', 6.5, 'diced ½-inch'),
+      i('chicken', 6, 'diced ½-inch'),
       i('rice', 0.5, 'dry'),
       i('broccoli', 1.5),
       i('tamari', 0.75),
@@ -97,8 +97,8 @@ export const RECIPES: Recipe[] = [
       i('chicken', 8),
       i('rice', 0.55, 'dry'),
       i('blackBeans', 0.75),
-      i('pepper', 1),
-      i('onion', 0.67),
+      i('pepper', 0.75),
+      i('onion', 0.5),
       i('avocado', 0.33),
       i('salsa', 0.25),
       i('chiliPowder', 2),
@@ -171,7 +171,7 @@ export const RECIPES: Recipe[] = [
 
   r('beef-taco-bowl', 'Beef Taco Bowl', 'meal2', 25,
     [
-      i('beef', 6.5),
+      i('beef', 6),
       i('rice', 0.45, 'dry'),
       i('blackBeans', 0.5),
       i('romaine', 1.5),
@@ -192,7 +192,7 @@ export const RECIPES: Recipe[] = [
 
   r('chicken-fried-rice', 'Chicken Fried Rice', 'meal2', 25,
     [
-      i('chicken', 6.5, 'diced ½-inch'),
+      i('chicken', 6, 'diced ½-inch'),
       i('rice', 0.45, 'dry; day-old is best'),
       i('eggs', 1),
       i('broccoli', 1.5),
@@ -307,17 +307,18 @@ const RETIRED: Record<string, string> = {
 for (const [oldId, newId] of Object.entries(RETIRED)) RECIPE_BY_ID[oldId] = RECIPE_BY_ID[newId]
 
 /**
- * The 7-day rotation, Monday first. Two cook nights a week, each making two batches:
- * - Sunday: a dinner batch for both of you (Sun, Mon, Tue) and Nick's lunches (Mon–Wed).
- * - Wednesday: a dinner batch (Wed, Thu, Fri) and Nick's lunches (Thu, Fri).
- * Saturday is salmon night; weekend Meal 1 is a cooked breakfast for both.
+ * The 7-day rotation, Monday first. Built from how Nick's household actually ate in
+ * week 1: one big cook made two batches that lasted four days each.
+ * - Sunday (main cook): a dinner batch for both of you (Sun–Wed) and Nick's lunches (Mon–Thu).
+ * - Thursday (small cook, after a top-up shop): dinner Thu and Fri plus Nick's Friday lunch.
+ * Saturday is salmon night (frozen, so it keeps if you eat out); weekend Meal 1 is a cooked breakfast.
  */
 export const BASE_WEEK: Record<Slot, string>[] = [
   { meal1: 'chicken-fajita-bowl', snack1: 'yogurt-berry-bowl', meal2: 'turkey-meatballs-gf-pasta', snack2: 'pb-banana-shake' },
   { meal1: 'chicken-fajita-bowl', snack1: 'overnight-protein-oats', meal2: 'turkey-meatballs-gf-pasta', snack2: 'berry-yogurt-shake' },
-  { meal1: 'chicken-fajita-bowl', snack1: 'yogurt-berry-bowl', meal2: 'korean-chicken-bowl', snack2: 'pb-banana-shake' },
-  { meal1: 'bbq-chicken-potatoes', snack1: 'overnight-protein-oats', meal2: 'korean-chicken-bowl', snack2: 'berry-yogurt-shake' },
-  { meal1: 'bbq-chicken-potatoes', snack1: 'yogurt-berry-bowl', meal2: 'korean-chicken-bowl', snack2: 'pb-banana-shake' },
+  { meal1: 'chicken-fajita-bowl', snack1: 'yogurt-berry-bowl', meal2: 'turkey-meatballs-gf-pasta', snack2: 'pb-banana-shake' },
+  { meal1: 'chicken-fajita-bowl', snack1: 'overnight-protein-oats', meal2: 'korean-chicken-bowl', snack2: 'berry-yogurt-shake' },
+  { meal1: 'korean-chicken-bowl', snack1: 'yogurt-berry-bowl', meal2: 'korean-chicken-bowl', snack2: 'pb-banana-shake' },
   { meal1: 'gf-protein-pancakes', snack1: 'overnight-protein-oats', meal2: 'lemon-salmon-potatoes', snack2: 'berry-yogurt-shake' },
   { meal1: 'veggie-scramble-potatoes', snack1: 'yogurt-berry-bowl', meal2: 'turkey-meatballs-gf-pasta', snack2: 'pb-banana-shake' },
 ]
