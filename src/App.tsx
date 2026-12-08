@@ -14,7 +14,7 @@ import Health from './screens/Health'
 function ScrollTop() {
   const { pathname } = useLocation()
   useEffect(() => {
-    window.scrollTo(0, 0)
+    document.getElementById('root')?.scrollTo(0, 0)
   }, [pathname])
   return null
 }
