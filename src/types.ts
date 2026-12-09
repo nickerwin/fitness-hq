@@ -258,6 +258,11 @@ export interface Settings extends SyncFields {
   useSubstitutes: boolean
   /** Lake House mode: swap workouts to the lake-house equipment. */
   lakeHouse?: boolean
+  /**
+   * Days moved off the program's normal weekday: date (YYYY-MM-DD) -> program day key.
+   * Written in pairs when two days are swapped. Dates without an entry follow the program.
+   */
+  schedule?: Record<string, string>
   /** Who the meal plan and grocery list feed, and the weekly budget. */
   household?: {
     partner: boolean

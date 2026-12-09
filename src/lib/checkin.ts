@@ -1,7 +1,7 @@
 import type { Checkin, FoodEntry, Macros, Measurement, Program, WorkoutSession } from '../types'
 import { addDays, daysBetween, isoWeekday, mondayOf, ymd } from './dates'
 import { entryMacros, sumMacros } from './nutrition'
-import { programWeek, stepTarget } from './training'
+import { dayFor, programWeek, stepTarget } from './training'
 
 export interface WeekData {
   measurements: Measurement[]
@@ -40,7 +40,7 @@ export function defaultCheckinWeek(today = ymd()): string {
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null)
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n))
 
-export function summarizeWeek(weekStart: string, d: WeekData, program: Program | undefined, programStart: string, targets: Macros, today = ymd()): WeekSummary {
+export function summarizeWeek(weekStart: string, d: WeekData, program: Program | undefined, programStart: string, targets: Macros, today = ymd(), schedule?: Record<string, string>): WeekSummary {
   const end = addDays(weekStart, 6)
   const lastDay = end < today ? end : today
   const daysElapsed = Math.max(0, Math.min(7, daysBetween(weekStart, lastDay) + 1))
@@ -51,11 +51,10 @@ export function summarizeWeek(weekStart: string, d: WeekData, program: Program |
   const done = inWeek(d.sessions).filter((s) => s.status === 'done')
   const lifts = done.filter((s) => s.exercises.some((e) => e.sets.some((x) => x.done && x.type === 'N'))).length
   const cardio = done.filter((s) => s.cardio?.done).length
-  const days = program?.days ?? []
-  // Only count planned days that have already happened this week.
-  const elapsedWeekdays = new Set(Array.from({ length: daysElapsed }, (_, k) => k + 1))
-  const liftsPlanned = days.filter((x) => x.kind === 'strength' && elapsedWeekdays.has(x.weekday)).length
-  const cardioPlanned = days.filter((x) => x.kind === 'cardio' && elapsedWeekdays.has(x.weekday)).length
+  // Only count planned days that have already happened this week, after any swaps.
+  const elapsed = Array.from({ length: daysElapsed }, (_, k) => (program ? dayFor(program, addDays(weekStart, k), schedule) : undefined))
+  const liftsPlanned = elapsed.filter((x) => x?.kind === 'strength').length
+  const cardioPlanned = elapsed.filter((x) => x?.kind === 'cardio').length
 
   const food = inWeek(d.food)
   const byDay = new Map<string, FoodEntry[]>()

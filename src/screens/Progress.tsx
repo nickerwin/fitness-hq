@@ -182,7 +182,7 @@ export function CheckinCard() {
   const data = useWeekData(3)
   if (!data || !program) return null
   const w = defaultCheckinWeek()
-  const cur = summarizeWeek(w, data, program, settings.programStart, settings.targets)
+  const cur = summarizeWeek(w, data, program, settings.programStart, settings.targets, undefined, settings.schedule)
   const done = !!cur.checkin?.completedAt
   return (
     <Link to={`/checkin/${w}`} className="card" style={{ display: 'block', marginTop: 8, color: 'inherit' }}>

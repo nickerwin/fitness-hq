@@ -58,7 +58,7 @@ export default function Checkin() {
 
   if (!data || !program) return <NavBar title="Weekly Check-in" back="Back" />
 
-  const sum = (w: string) => summarizeWeek(w, data, program, settings.programStart, settings.targets)
+  const sum = (w: string) => summarizeWeek(w, data, program, settings.programStart, settings.targets, undefined, settings.schedule)
   const cur = sum(weekStart)
   const prev = sum(addDays(weekStart, -7))
   const prev2 = sum(addDays(weekStart, -14))
