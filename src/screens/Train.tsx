@@ -1,12 +1,13 @@
+import { useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { db } from '../db'
 import { saveSettings, useProgram, useSettings } from '../hooks'
-import { LargeTitle, NavBar, Row, Section, Segmented } from '../components/ui'
+import { LargeTitle, NavBar, Row, Section, Segmented, Sheet, useToast } from '../components/ui'
 import { LineChart } from '../components/LineChart'
-import { addDays, fmtDate, mondayOf, WEEKDAY_LONG, WEEKDAY_SHORT, ymd } from '../lib/dates'
-import { bestSet, cardioFor, dayFor, type GymMode, programWeek, resolveExercise, sessionStats, setScore, suggestFor, weekPlanFor } from '../lib/training'
-import { doneHistory, startWorkout } from '../lib/actions'
+import { addDays, fmtDate, isoWeekday, mondayOf, WEEKDAY_LONG, WEEKDAY_SHORT, ymd } from '../lib/dates'
+import { bestSet, cardioFor, dayFor, type GymMode, isMoved, programWeek, resetWeekSchedule, swapSchedule, resolveExercise, sessionStats, setScore, suggestFor, weekPlanFor } from '../lib/training'
+import { ACTIVITY_KEY, doneHistory, logActivity, startWorkout } from '../lib/actions'
 import type { ExercisePrescription, Program, ProgramDay, WorkoutSession } from '../types'
 import { WarmupCard } from '../components/WarmupCard'
 import { TrendPill } from './Workout'
@@ -63,13 +64,42 @@ export default function Train() {
   const plan = program ? weekPlanFor(program, week) : undefined
   const weekSessions = useLiveQuery(() => db.sessions.where('date').between(monday, addDays(monday, 6), true, true).toArray(), [monday]) ?? []
   const recent = useLiveQuery(async () => (await db.sessions.where('status').equals('done').sortBy('startedAt')).reverse().slice(0, 12), []) ?? []
+  // Swap mode: null = off, '' = on with nothing picked yet, a date = first day picked.
+  const [swapFrom, setSwapFrom] = useState<string | null>(null)
+  const [logging, setLogging] = useState(false)
+  const [toast, show] = useToast()
+  const weekRef = useRef<HTMLDivElement>(null)
 
   if (!program) return null
-  const todayDay = dayFor(program, today)
+  const schedule = settings.schedule
+  const todayDay = dayFor(program, today, schedule)
+  const dates = Array.from({ length: 7 }, (_, i) => addDays(monday, i))
+  const movedThisWeek = dates.some((d) => isMoved(program, d, schedule))
+  // A day with a logged session for its planned workout stays put.
+  const locked = (date: string) => {
+    const d = dayFor(program, date, schedule)
+    return weekSessions.some((x) => x.date === date && x.dayKey === d?.key)
+  }
 
   const go = async (d: ProgramDay) => {
     const id = await startWorkout(program, d, today, settings)
     nav(`/workout/${id}`)
+  }
+
+  const pick = async (date: string) => {
+    if (swapFrom == null || locked(date)) return
+    if (!swapFrom) return setSwapFrom(date)
+    if (swapFrom === date) return setSwapFrom('')
+    const a = dayFor(program, swapFrom, schedule)
+    const b = dayFor(program, date, schedule)
+    await saveSettings({ schedule: swapSchedule(program, schedule, swapFrom, date) })
+    setSwapFrom(null)
+    show(`${a?.name ?? 'Day'} moved to ${fmtDate(date, { weekday: 'short' })}, ${b?.name ?? 'day'} to ${fmtDate(swapFrom, { weekday: 'short' })}`)
+  }
+
+  const startSwap = (from: string) => {
+    setSwapFrom(from)
+    weekRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
   return (
@@ -103,46 +133,106 @@ export default function Train() {
 
       <LocationCard program={program} />
 
-      {todayDay && todayDay.kind !== 'rest' && (
+      {todayDay && (
         <div className="card" style={{ marginTop: 8 }}>
           <div className="card-head" style={{ color: kindColor[todayDay.kind] }}>
             Today · {todayDay.name}
+            {isMoved(program, today, schedule) && <span className="pill" style={{ marginLeft: 'auto' }}>Moved from {WEEKDAY_SHORT[todayDay.weekday - 1]}</span>}
           </div>
-          <div className="footnote" style={{ margin: '4px 0 12px' }}>
+          <div className="footnote" style={{ margin: todayDay.kind === 'rest' ? '4px 0 0' : '4px 0 12px' }}>
             {dayLabel(todayDay, settings)}
-            {todayDay.notes ? ` · ${todayDay.notes}` : ''}
+            {todayDay.notes && todayDay.kind !== 'rest' ? ` · ${todayDay.notes}` : ''}
           </div>
-          <TodayButton day={todayDay} sessions={weekSessions.filter((s) => s.date === today)} onStart={() => go(todayDay)} />
+          {todayDay.kind !== 'rest' && <TodayButton day={todayDay} sessions={weekSessions.filter((s) => s.date === today)} onStart={() => go(todayDay)} />}
+          <div className="row" style={{ justifyContent: 'space-between', marginTop: 10 }}>
+            {!locked(today) ? (
+              <button className="navbtn" style={{ padding: '4px 0', fontSize: 15 }} onClick={() => startSwap(today)}>
+                Swap with another day
+              </button>
+            ) : (
+              <span />
+            )}
+            <button className="navbtn" style={{ padding: '4px 0', fontSize: 15 }} onClick={() => setLogging(true)}>
+              Log an activity
+            </button>
+          </div>
         </div>
       )}
 
-      <Section title="This Week">
-        <div className="list">
-          {[...program.days]
-            .sort((a, b) => a.weekday - b.weekday)
-            .map((d) => {
-              const date = addDays(monday, d.weekday - 1)
-              const s = weekSessions.find((x) => x.date === date && x.dayKey === d.key)
-              const status = s?.status === 'done' ? '✓ Done' : s ? 'In progress' : date < today && d.kind === 'strength' ? 'Missed' : ''
-              return (
-                <Row key={d.key} to={s?.id ? `/workout/${s.id}` : `/day/${d.key}`} trail={<span style={{ color: s?.status === 'done' ? 'var(--nutri)' : undefined }}>{status}</span>}>
-                  <div className="row">
-                    <span style={{ width: 8, height: 8, borderRadius: 4, background: kindColor[d.kind], flex: 'none' }} />
-                    <span>
-                      <span className="muted" style={{ fontSize: 15, marginRight: 6 }}>
-                        {WEEKDAY_SHORT[d.weekday - 1]}
-                      </span>
-                      {d.name}
-                    </span>
-                  </div>
-                  <div className="sub" style={{ marginLeft: 16 }}>
-                    {dayLabel(d, settings)}
-                  </div>
-                </Row>
-              )
-            })}
+      <div ref={weekRef} style={{ scrollMarginTop: 60 }}>
+        <div className="section-title">
+          <h2>This Week</h2>
+          <button className="navbtn" style={{ padding: 0, fontSize: 15 }} onClick={() => setSwapFrom(swapFrom == null ? '' : null)}>
+            {swapFrom == null ? 'Swap Days' : 'Done'}
+          </button>
         </div>
-      </Section>
+        {swapFrom != null && (
+          <div className="banner" style={{ marginTop: 0, marginBottom: 8 }}>
+            {swapFrom
+              ? `Now tap the day to trade ${dayFor(program, swapFrom, schedule)?.name ?? 'it'} with.`
+              : 'Tap two days to trade their workouts. Days you already logged stay put.'}
+          </div>
+        )}
+        <div className="list">
+          {dates.map((date) => {
+            const d = dayFor(program, date, schedule)
+            if (!d) return null
+            const s = weekSessions.find((x) => x.date === date && x.dayKey === d.key)
+            const extras = weekSessions.filter((x) => x.date === date && x.dayKey === ACTIVITY_KEY && x.status === 'done')
+            const status = s?.status === 'done' ? '✓ Done' : s ? 'In progress' : extras.length ? '✓ Active' : date < today && d.kind === 'strength' ? 'Missed' : ''
+            const moved = d.weekday !== isoWeekday(date)
+            const wd = WEEKDAY_SHORT[isoWeekday(date) - 1]
+            const body = (
+              <>
+                <div className="row">
+                  <span style={{ width: 8, height: 8, borderRadius: 4, background: kindColor[d.kind], flex: 'none' }} />
+                  <span>
+                    <span className="muted" style={{ fontSize: 15, marginRight: 6 }}>
+                      {wd}
+                    </span>
+                    {d.name}
+                    {moved && <span className="pill blue" style={{ marginLeft: 8 }}>Moved</span>}
+                  </span>
+                </div>
+                <div className="sub" style={{ marginLeft: 16 }}>
+                  {dayLabel(d, settings)}
+                  {extras.map((x) => ` · ${x.name}${x.cardio?.minutes ? ` ${fmtMinutes(x.cardio.minutes)}` : ''}`).join('')}
+                </div>
+              </>
+            )
+            if (swapFrom != null) {
+              const isLocked = locked(date)
+              const picked = swapFrom === date
+              return (
+                <button
+                  key={date}
+                  className="list-item"
+                  onClick={() => pick(date)}
+                  disabled={isLocked}
+                  style={{ opacity: isLocked ? 0.45 : 1, background: picked ? 'color-mix(in srgb, var(--blue) 12%, transparent)' : undefined }}
+                >
+                  <div className="grow">{body}</div>
+                  <div className="trail">{isLocked ? status : picked ? <span style={{ color: 'var(--blue)', fontWeight: 600 }}>Selected</span> : <span style={{ color: 'var(--blue)' }}>{swapFrom ? 'Swap here' : 'Pick'}</span>}</div>
+                </button>
+              )
+            }
+            return (
+              <Row key={date} to={s?.id ? `/workout/${s.id}` : `/day/${d.key}`} trail={<span style={{ color: status.startsWith('✓') ? 'var(--nutri)' : undefined }}>{status}</span>}>
+                {body}
+              </Row>
+            )
+          })}
+        </div>
+        {movedThisWeek && swapFrom == null && (
+          <button className="navbtn" style={{ fontSize: 15, padding: '8px 4px' }} onClick={() => saveSettings({ schedule: resetWeekSchedule(schedule, monday) })}>
+            Reset to the normal schedule
+          </button>
+        )}
+        <button className="btn secondary" style={{ marginTop: 8 }} onClick={() => setLogging(true)}>
+          Log an Activity
+        </button>
+        <div className="footnote" style={{ padding: '6px 4px 0' }}>For active days outside the program, like a hike, yard work or moving furniture. On a cardio day it counts as that day's cardio.</div>
+      </div>
 
       <Section title="History">
         {recent.length === 0 ? (
@@ -171,7 +261,80 @@ export default function Train() {
             ))}
         </div>
       </Section>
+      {logging && <LogActivitySheet program={program} onClose={() => setLogging(false)} onSaved={(m) => show(m)} />}
+      {toast}
     </div>
+  )
+}
+
+/** 240 -> "4 hr", 90 -> "1 hr 30 min", 45 -> "45 min" */
+export function fmtMinutes(m: number) {
+  const h = Math.floor(m / 60)
+  const r = Math.round(m % 60)
+  return h ? `${h} hr${r ? ` ${r} min` : ''}` : `${r} min`
+}
+
+const ACTIVITY_PRESETS = ['Walk', 'Hike', 'Yard work', 'Moving furniture', 'Sports', 'Bike ride']
+const TIME_PRESETS = [30, 60, 120, 240]
+
+export function LogActivitySheet({ program, onClose, onSaved }: { program: Program; onClose: () => void; onSaved?: (msg: string) => void }) {
+  const settings = useSettings()
+  const [what, setWhat] = useState('')
+  const [minutes, setMinutes] = useState('')
+  const [date, setDate] = useState(ymd())
+  const [notes, setNotes] = useState('')
+  const mins = Number(minutes)
+  const ok = what.trim() !== '' && mins > 0
+  const planned = dayFor(program, date, settings.schedule)
+  const save = async () => {
+    if (!ok) return
+    await logActivity(program, settings, date, what.trim(), mins, notes.trim())
+    onSaved?.(`${what.trim()} logged`)
+    onClose()
+  }
+  const chip = (on: boolean) => ({ background: on ? 'var(--blue)' : undefined, color: on ? '#fff' : undefined })
+  return (
+    <Sheet title="Log Activity" onClose={onClose} action={<button className="navbtn bold" onClick={save} disabled={!ok} style={{ opacity: ok ? 1 : 0.4 }}>Save</button>}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, margin: '0 0 12px' }}>
+        {ACTIVITY_PRESETS.map((a) => (
+          <button key={a} className="btn small secondary" style={chip(what === a)} onClick={() => setWhat(a)}>
+            {a}
+          </button>
+        ))}
+      </div>
+      <div className="list">
+        <div className="field">
+          <label>Activity</label>
+          <input placeholder="What you did" value={what} onChange={(e) => setWhat(e.target.value)} />
+        </div>
+        <div className="field">
+          <label>Minutes</label>
+          <input inputMode="numeric" placeholder="240" value={minutes} onChange={(e) => setMinutes(e.target.value.replace(/[^0-9]/g, ''))} />
+        </div>
+        <div className="field">
+          <label>Date</label>
+          <input type="date" value={date} max={ymd()} onChange={(e) => setDate(e.target.value || ymd())} />
+        </div>
+        <div className="field">
+          <label>Notes</label>
+          <input placeholder="Optional" value={notes} onChange={(e) => setNotes(e.target.value)} />
+        </div>
+      </div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, margin: '12px 0 0' }}>
+        {TIME_PRESETS.map((m) => (
+          <button key={m} className="btn small secondary" style={chip(mins === m)} onClick={() => setMinutes(String(m))}>
+            {fmtMinutes(m)}
+          </button>
+        ))}
+      </div>
+      <p className="footnote" style={{ padding: '12px 4px' }}>
+        {planned && (planned.kind === 'cardio' || planned.kind === 'optional-cardio')
+          ? `This counts as ${fmtDate(date, { weekday: 'long' })}'s ${planned.name.toLowerCase()}.`
+          : planned?.kind === 'strength'
+            ? `${fmtDate(date, { weekday: 'long' })} is still ${planned.name}. To do it another day, use Swap Days.`
+            : 'Logged as extra activity. The coach sees it in your recap.'}
+      </p>
+    </Sheet>
   )
 }
 
@@ -200,8 +363,8 @@ export function SessionRow({ s }: { s: WorkoutSession }) {
         {s.location === 'lake' && <span className="pill" style={{ marginLeft: 8 }}>Lake House</span>}
       </div>
       <div className="sub num">
-        {st.setsTotal ? `${st.setsDone} sets · ${st.volume.toLocaleString()} lb` : s.cardio?.minutes ? `${s.cardio.minutes} min` : ''}
-        {mins != null ? ` · ${mins} min` : ''}
+        {st.setsTotal ? `${st.setsDone} sets · ${st.volume.toLocaleString()} lb` : s.cardio?.minutes ? fmtMinutes(s.cardio.minutes) : ''}
+        {mins != null && st.setsTotal ? ` · ${mins} min` : ''}
       </div>
     </Row>
   )

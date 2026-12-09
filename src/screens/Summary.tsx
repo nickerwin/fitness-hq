@@ -13,7 +13,7 @@ import { entryMacros, sumMacros } from '../lib/nutrition'
 import { RECIPE_BY_ID, SLOT_LABEL, SLOTS } from '../data/recipes'
 import { MacroCard, logRecipe, usePlannedWeek } from './Nutrition'
 import { CheckinCard, LogBodySheet, rollingAvg } from './Progress'
-import { dayLabel } from './Train'
+import { dayLabel, fmtMinutes } from './Train'
 
 export default function Summary() {
   const program = useProgram()
@@ -42,7 +42,7 @@ export default function Summary() {
   if (!program) return null
   const pw = programWeek(settings.programStart, today)
   const plan = weekPlanFor(program, pw)
-  const day = dayFor(program, today)
+  const day = dayFor(program, today, settings.schedule)
   const session = todaySessions.find((s) => s.dayKey === day?.key)
   const eaten = sumMacros(entries.map(entryMacros))
   const nextSlot = SLOTS.find((s) => !entries.some((e) => e.slot === s))
@@ -89,7 +89,7 @@ export default function Summary() {
             </span>
           </Link>
           <div className="mid" style={{ marginTop: 6 }}>{day.name}</div>
-          <div className="footnote" style={{ marginBottom: day.kind === 'rest' ? 0 : 12 }}>{dayLabel(day, settings)}{settings.lakeHouse && day.kind !== 'rest' ? ' · Lake House' : ''}</div>
+          <div className="footnote" style={{ marginBottom: day.kind === 'rest' ? 0 : 12 }}>{session?.status === 'done' && session.name !== day.name ? `${session.name}${session.cardio?.minutes ? ` · ${fmtMinutes(session.cardio.minutes)}` : ''}` : dayLabel(day, settings)}{settings.lakeHouse && day.kind !== 'rest' ? ' · Lake House' : ''}</div>
           {day.kind !== 'rest' &&
             (session?.status === 'done' ? (
               <Link to={`/workout/${session.id}`} className="btn secondary">✓ Completed · View</Link>

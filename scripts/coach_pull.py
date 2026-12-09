@@ -100,6 +100,10 @@ def summarize(data, days):
     lines.append(f"# Fitness HQ snapshot ({today.isoformat()})")
     lines.append(f"Program: {prog.get('name', '?')} · week {week} (started {start}) · full-gym swaps: {settings.get('useSubstitutes')} · Lake House mode: {bool(settings.get('lakeHouse'))}")
     lines.append(f"Targets: {t.get('kcal')} kcal, {t.get('protein')} g protein, {t.get('carbs')} g carbs, {t.get('fat')} g fat")
+    names = {x.get("key"): x.get("name") for x in prog.get("days", [])}
+    moved = sorted((k, v) for k, v in (settings.get("schedule") or {}).items() if d(k) >= since)
+    if moved:
+        lines.append("Swapped days (Nick moved these workouts): " + ", ".join(f"{k} ({d(k).strftime('%a')}) → {names.get(v, v)}" for k, v in moved))
 
     # Body
     ms = sorted(data.get("measurements", []), key=lambda m: m["date"])
@@ -123,7 +127,8 @@ def summarize(data, days):
     for s in sessions:
         done = "coach note ✓" if f"summary:{s.get('uid')}" in coach else "NO coach note yet"
         where = ", LAKE HOUSE (DBs capped at 60 lb)" if s.get("location") == "lake" else ""
-        lines.append(f"- {s['date']} {s['name']} (wk {s.get('week')}{where}, uid {s.get('uid')}, {done})" + (f" — notes: {s['notes']}" if s.get("notes") else ""))
+        kind = ", logged activity" if s.get("dayKey") == "activity" else ""
+        lines.append(f"- {s['date']} {s['name']} (wk {s.get('week')}{where}{kind}, uid {s.get('uid')}, {done})" + (f" — notes: {s['notes']}" if s.get("notes") else ""))
         for e in s.get("exercises", []):
             sets = [x for x in e.get("sets", []) if x.get("done") and x.get("type") == "N"]
             if not sets:

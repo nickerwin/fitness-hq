@@ -9,7 +9,7 @@ import type {
   WeekPlan,
   WorkoutSession,
 } from '../types'
-import { daysBetween, isoWeekday, ymd } from './dates'
+import { addDays, daysBetween, isoWeekday, ymd } from './dates'
 
 export function programWeek(programStart: string, date: string): number {
   return Math.floor(daysBetween(programStart, date) / 7) + 1
@@ -33,9 +33,44 @@ export function weekPlanFor(p: Program, week: number): WeekPlan {
   )
 }
 
-export function dayFor(p: Program, date: string): ProgramDay | undefined {
+/** The program day planned for a date: a swapped day from `schedule` if there is one, else the normal weekday. */
+export function dayFor(p: Program, date: string, schedule?: Record<string, string>): ProgramDay | undefined {
+  const moved = schedule?.[date]
+  const m = moved ? p.days.find((d) => d.key === moved) : undefined
+  if (m) return m
   const wd = isoWeekday(date)
   return p.days.find((d) => d.weekday === wd)
+}
+
+/** True when a date's planned day was moved there from another weekday. */
+export function isMoved(p: Program, date: string, schedule?: Record<string, string>): boolean {
+  const d = dayFor(p, date, schedule)
+  return !!d && d.weekday !== isoWeekday(date)
+}
+
+/**
+ * Swap the planned days on two dates. Entries that end up back on their normal weekday are dropped,
+ * and entries more than three weeks old are pruned.
+ */
+export function swapSchedule(p: Program, schedule: Record<string, string> | undefined, a: string, b: string): Record<string, string> {
+  const da = dayFor(p, a, schedule)
+  const db_ = dayFor(p, b, schedule)
+  const out: Record<string, string> = {}
+  const cutoff = addDays(ymd(), -21)
+  for (const [k, v] of Object.entries(schedule ?? {})) if (k >= cutoff) out[k] = v
+  const put = (date: string, d: ProgramDay | undefined) => {
+    if (d && d.weekday !== isoWeekday(date)) out[date] = d.key
+    else delete out[date]
+  }
+  put(a, db_)
+  put(b, da)
+  return out
+}
+
+/** Undo every swap in the week starting `monday`. */
+export function resetWeekSchedule(schedule: Record<string, string> | undefined, monday: string): Record<string, string> {
+  const end = addDays(monday, 6)
+  return Object.fromEntries(Object.entries(schedule ?? {}).filter(([k]) => k < monday || k > end))
 }
 
 export function stepTarget(p: Program, week: number): number | undefined {
