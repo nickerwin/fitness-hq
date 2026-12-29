@@ -66,6 +66,10 @@ export const FOODS = {
     name: 'Top sirloin steak', unit: 'oz', aisle: M, per: [45, 6.2, 0, 2.2],
     sizes: [{ qty: 16, label: '1 lb (2 steaks)', price: 9.99 }],
   },
+  pork: {
+    name: 'Pork tenderloin', unit: 'oz', aisle: M, per: [31, 5.9, 0, 0.6],
+    sizes: [{ qty: 20, label: 'about 1¼ lb', price: 5.99 }], note: 'plain, not pre-marinated (marinades add salt and sometimes gluten)',
+  },
 
   // ---------- Produce ----------
   banana: { name: 'Bananas', unit: 'each', aisle: P, per: [105, 1.3, 27, 0.4], sizes: [{ qty: 1, label: 'banana', price: 0.25 }] },
@@ -99,6 +103,15 @@ export const FOODS = {
     sizes: [{ qty: 7, label: 'bunch', price: 0.99 }],
   },
   lemon: { name: 'Lemons', unit: 'each', aisle: P, per: [12, 0.4, 4, 0.1], sizes: [{ qty: 1, label: 'lemon', price: 0.69 }] },
+  slawMix: {
+    name: 'Coleslaw mix (shredded cabbage)', unit: 'cup', aisle: P, per: [20, 1, 4.5, 0],
+    sizes: [{ qty: 6, label: '14 oz bag', price: 1.98 }], note: 'no dressing',
+  },
+  cucumber: { name: 'Cucumbers', unit: 'each', aisle: P, per: [45, 2, 11, 0.3], sizes: [{ qty: 1, label: 'cucumber', price: 0.79 }] },
+  cherryTomatoes: {
+    name: 'Cherry tomatoes', unit: 'cup', aisle: P, per: [27, 1.3, 5.8, 0.3],
+    sizes: [{ qty: 2, label: '1 pint', price: 2.48 }],
+  },
 
   // ---------- Dairy & Eggs ----------
   eggs: {
@@ -125,6 +138,10 @@ export const FOODS = {
     name: 'Grated parmesan', unit: 'tbsp', aisle: D, per: [22, 2, 0.2, 1.5], keeps: true,
     sizes: [{ qty: 45, label: '8 oz shaker', price: 3.49 }],
   },
+  feta: {
+    name: 'Crumbled feta', unit: 'tbsp', aisle: D, per: [25, 1.3, 0.4, 2], keeps: true,
+    sizes: [{ qty: 12, label: '4 oz tub', price: 2.98 }], note: 'freezes fine',
+  },
 
   // ---------- Pantry & Grains ----------
   rice: {
@@ -138,6 +155,30 @@ export const FOODS = {
   blackBeans: {
     name: 'Black beans, canned', unit: 'cup', aisle: G, per: [220, 14, 40, 1], keeps: true,
     sizes: [{ qty: 1.5, label: '15 oz can', price: 0.88 }], note: 'no salt added; rinse',
+  },
+  instantRice: {
+    name: 'Instant brown rice', unit: 'cup', aisle: G, per: [320, 7, 68, 2.5], keeps: true,
+    sizes: [{ qty: 4.5, label: '14 oz box', price: 2.78 }], note: 'plain, 10-minute; listed dry',
+  },
+  quinoa: {
+    name: 'Quinoa', unit: 'cup', aisle: G, per: [625, 24, 109, 10], keeps: true,
+    sizes: [{ qty: 2, label: '12 oz bag', price: 2.98 }], note: 'listed dry',
+  },
+  cornTortillas: {
+    name: 'Corn tortillas, 6-inch', unit: 'each', aisle: G, per: [55, 1.4, 11.5, 0.7], keeps: true,
+    sizes: [{ qty: 30, label: '30 ct pack', price: 2.28 }], note: 'labeled GF; freezes well',
+  },
+  chickpeas: {
+    name: 'Chickpeas, canned', unit: 'cup', aisle: G, per: [240, 12, 40, 4], keeps: true,
+    sizes: [{ qty: 1.5, label: '15 oz can', price: 0.98 }], note: 'no salt added; rinse',
+  },
+  whiteBeans: {
+    name: 'Cannellini beans, canned', unit: 'cup', aisle: G, per: [220, 14, 40, 0.8], keeps: true,
+    sizes: [{ qty: 1.5, label: '15 oz can', price: 0.98 }], note: 'no salt added; rinse',
+  },
+  dicedTomatoes: {
+    name: 'Diced tomatoes, canned', unit: 'cup', aisle: G, per: [45, 2, 10, 0.3], keeps: true,
+    sizes: [{ qty: 1.75, label: '14.5 oz can', price: 0.98 }], note: 'no salt added',
   },
   oats: {
     name: 'Rolled oats', unit: 'cup', aisle: G, per: [300, 10, 54, 5], keeps: true,
@@ -215,6 +256,10 @@ export const FOODS = {
     name: 'Ground cumin', unit: 'tsp', aisle: C, per: [8, 0.4, 0.9, 0.5], keeps: true,
     sizes: [{ qty: 30, label: 'jar', price: 1.48 }],
   },
+  curryPowder: {
+    name: 'Curry powder', unit: 'tsp', aisle: C, per: [7, 0.3, 1.2, 0.3], keeps: true,
+    sizes: [{ qty: 24, label: 'jar', price: 1.98 }], note: 'salt-free, GF',
+  },
   italianSeasoning: {
     name: 'Italian seasoning', unit: 'tsp', aisle: C, per: [3, 0, 0.6, 0], keeps: true,
     sizes: [{ qty: 40, label: 'jar', price: 1.48 }],
@@ -256,6 +301,9 @@ const HEART: Record<string, [number, number, number]> = {
   berries: [4.5, 0, 2], broccoli: [2.4, 0, 20], greenBeans: [3, 0, 2], salmon: [0, 0.7, 13],
   oliveOil: [0, 1.9, 0], tamari: [0, 0, 700], sesameOil: [0, 0.6, 0], tacoSeasoning: [0.5, 0, 1200],
   chiliPowder: [0.9, 0.1, 20], cumin: [0.2, 0, 4], italianSeasoning: [0.3, 0, 1], garlic: [0.1, 0, 15],
+  pork: [0, 0.2, 15], slawMix: [2, 0, 14], cucumber: [1.5, 0.1, 6], cherryTomatoes: [1.8, 0, 7], feta: [0, 1.3, 87],
+  instantRice: [3.5, 0.5, 10], quinoa: [12, 1.2, 9], cornTortillas: [1.6, 0.1, 10], chickpeas: [11, 0.4, 20],
+  whiteBeans: [11, 0.2, 30], dicedTomatoes: [3, 0, 40], curryPowder: [1.1, 0, 1],
   ginger: [0.2, 0, 1], bakingPowder: [0, 0, 480], whey: [0, 1, 130],
 }
 
