@@ -89,10 +89,12 @@ export function Row({ to, onClick, children, trail, chevron = true }: { to?: str
 
 export function Sheet({ title, onClose, children, action }: { title: string; onClose: () => void; children: ReactNode; action?: ReactNode }) {
   useEffect(() => {
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    const root = document.getElementById('root')
+    if (!root) return
+    const prev = root.style.overflowY
+    root.style.overflowY = 'hidden'
     return () => {
-      document.body.style.overflow = prev
+      root.style.overflowY = prev
     }
   }, [])
   return (
