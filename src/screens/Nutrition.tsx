@@ -629,11 +629,11 @@ function HouseholdSheet({ onClose }: { onClose: () => void }) {
       </div>
       {h.partner && (
         <Section title="Her portion vs yours">
-          <Segmented value={PORTIONS.find((x) => Math.abs(+x.value - h.portion) < 0.02)?.value ?? '0.33'} onChange={(v) => save({ portion: Number(v), portionSet: true })} options={PORTIONS} />
+          <Segmented value={PORTIONS.find((x) => Math.abs(+x.value - h.portion) < 0.02)?.value ?? '0.65'} onChange={(v) => save({ portion: Number(v), portionSet: true })} options={PORTIONS} />
         </Section>
       )}
       <p className="footnote" style={{ padding: '8px 4px' }}>
-        Recipes and macros stay sized for you. Her portion scales the grocery list and the batch amounts on each recipe. ⅓ matches week 1, when one 2 lb batch covered 4 dinners for both of you. She has the weekend breakfasts with you; weekday lunches are yours unless you turn them on.
+        Recipes and macros stay sized for you. Her portion scales the grocery list and the batch amounts on each recipe. Open a recipe and tap "Cook batch" or "Cook for both" to see the amounts for two. She has the weekend breakfasts with you; weekday lunches are yours unless you turn them on.
       </p>
     </Sheet>
   )
@@ -727,7 +727,7 @@ export function RecipeDetail() {
                 {run
                   ? `This week's batch: ${runText(run)}.`
                   : `Dinner for both of you: ${fmtQty(batch)}× your portion.`}{' '}
-                Macros above stay per your portion.
+                {household.partner && `Her portion is set to ${portionLabel(household.portion)}. `}Macros above stay per your portion.
               </p>
             )}
           </>
