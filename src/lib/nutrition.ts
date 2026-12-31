@@ -47,7 +47,7 @@ export const HEART_GOALS = { fiber: 35, satFat: 20, sodium: 2000 }
 export interface Household {
   /** Nick's fiancée eats from the plan too. */
   partner: boolean
-  /** Her share of each shared meal, as a fraction of Nick's portion. Default 1/3 comes from week 1: a 2 lb batch fed both of them for 4 dinners. */
+  /** Her share of each shared meal, as a fraction of Nick's portion. Default ⅔: Nick says she eats between half and two-thirds of what he does (2026-12-29). */
   portion: number
   /** She also has the snacks, not just the meals. */
   partnerSnacks: boolean
@@ -57,9 +57,9 @@ export interface Household {
   budget: number
 }
 
-export const DEFAULT_HOUSEHOLD: Household = { partner: true, portion: 0.33, partnerSnacks: false, partnerLunches: false, budget: 300 }
+export const DEFAULT_HOUSEHOLD: Household = { partner: true, portion: 0.65, partnerSnacks: false, partnerLunches: false, budget: 300 }
 
-/** Fill in defaults. A portion nobody picked by hand (the old 0.75 guess) moves to the current default. */
+/** Fill in defaults. A portion nobody picked by hand (the old 0.75 and 0.33 guesses) moves to the current default. */
 export function resolveHousehold(stored?: Partial<Household> & { portionSet?: boolean }): Household {
   const h = { ...DEFAULT_HOUSEHOLD, ...stored }
   if (stored && !stored.portionSet) h.portion = DEFAULT_HOUSEHOLD.portion
